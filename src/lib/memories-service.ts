@@ -4,8 +4,18 @@ import { getSupabaseAdminClient } from "./supabase-client";
 import { DataStore } from "./data-store";
 import { getAdminSession, SWIMMER_COOKIE_NAME } from "./auth";
 import { sanitizeString, timingSafeMatch } from "./security";
+import {
+  MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS,
+  getMemoryDateLockStatus,
+  getTodayColomboDate,
+} from "./memory-lock";
 import type { SquadMemory, SquadMemoryPhoto } from "@/types/database";
 
+export {
+  MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS,
+  getMemoryDateLockStatus,
+  getTodayColomboDate,
+};
 export const SQUAD_MEMORIES_BUCKET = "squad-memories";
 export const MAX_PHOTOS_PER_DAY = 3;
 export const MAX_UPLOAD_BYTES = 3 * 1024 * 1024; // 3MB per compressed photo
@@ -333,6 +343,24 @@ export async function addPhotosToMemoryDate(params: {
     return { ok: false, status: 400, error: "Please provide a valid memory date (YYYY-MM-DD)." };
   }
 
+  // Enforce 5-day upload window & new-session lock for regular swimmers (Admin bypasses lock)
+  if (actor.role === "swimmer") {
+    const lockStatus = getMemoryDateLockStatus({
+      memoryDate,
+      isAdmin: false,
+      sessions: DataStore.getSessions({ status: "all" }),
+    });
+    if (lockStatus.isLockedForSwimmer) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          lockStatus.reason ||
+          `Uploads for ${memoryDate} are locked (swimmers can only upload within ${MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS} days of that day). Only the Squad Coach can add photos to locked dates.`,
+      };
+    }
+  }
+
   if (!files || files.length === 0) {
     return { ok: false, status: 400, error: "Please attach at least 1 photo." };
   }
@@ -625,6 +653,23 @@ export async function updateMemoryDetails(params: {
     return { ok: false, status: 403, error: "Only the coach or memory creator can edit details." };
   }
 
+  if (actor.role === "swimmer") {
+    const lockStatus = getMemoryDateLockStatus({
+      memoryDate: existing.memory_date,
+      isAdmin: false,
+      sessions: DataStore.getSessions({ status: "all" }),
+    });
+    if (lockStatus.isLockedForSwimmer) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          lockStatus.reason ||
+          "This memory day is locked. Only the Squad Coach can edit locked memories.",
+      };
+    }
+  }
+
   if (params.memoryDate && !isValidMemoryDate(params.memoryDate)) {
     return { ok: false, status: 400, error: "Invalid date format (YYYY-MM-DD required)." };
   }
@@ -795,6 +840,23 @@ export async function deleteMemoryOrPhoto(params: {
   const targetPhoto = existing.photos.find((p) => p.id === photoId);
   if (!targetPhoto) {
     return { ok: false, status: 404, error: "Photo not found." };
+  }
+
+  if (actor.role === "swimmer") {
+    const lockStatus = getMemoryDateLockStatus({
+      memoryDate: existing.memory_date,
+      isAdmin: false,
+      sessions: DataStore.getSessions({ status: "all" }),
+    });
+    if (lockStatus.isLockedForSwimmer) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          lockStatus.reason ||
+          "This memory day is locked after 5 days. Ask the Squad Coach if a photo needs to be removed.",
+      };
+    }
   }
 
   const canDeletePhoto =

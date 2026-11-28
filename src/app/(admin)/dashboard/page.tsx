@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { DataStore } from "@/lib/data-store";
 import { rankSquadLeaderboard } from "@/lib/squad-ranks";
+import { getTodayColomboDate } from "@/lib/memory-lock";
+import { LiveAttendanceRadarPanel } from "@/components/dashboard/live-attendance-radar-panel";
 import { formatTime, getInitials, cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +27,22 @@ export default async function DashboardPage() {
   await DataStore.syncFromSupabase();
   const stats = DataStore.getDashboardStats();
   const nextSession = DataStore.getNextUpcomingSession();
+  const allNonCancelledSessions = DataStore.getSessions({ status: "all" }).filter(
+    (s) => s.status !== "cancelled"
+  );
+  const todayDate = getTodayColomboDate();
+  const liveTargetSession =
+    allNonCancelledSessions.find((s) => s.date === todayDate) ||
+    nextSession ||
+    allNonCancelledSessions[0] ||
+    null;
+  const liveInitialAttendance = liveTargetSession
+    ? DataStore.getSessionAttendance(liveTargetSession.id)
+    : [];
+  const liveInitialRollCalls = liveTargetSession
+    ? DataStore.getRollCallsForSession(liveTargetSession.id)
+    : [];
+  const savedVenues = DataStore.getSavedVenues();
   const recentSessions = DataStore.getSessions({ status: "completed" }).slice(0, 4);
   const scheduledSessions = DataStore.getSessions({ status: "scheduled" }).slice(0, 3);
   const activeSwimmers = DataStore.getSwimmers({ status: "active" });
@@ -147,6 +165,15 @@ export default async function DashboardPage() {
           </Link>
         </div>
       )}
+
+      {/* Live Poolside Arrival Radar & Map Monitor (Real-Time Zero-Refresh + Ringtone Alert) */}
+      <LiveAttendanceRadarPanel
+        initialSession={liveTargetSession}
+        allSessions={allNonCancelledSessions.slice(0, 20)}
+        initialAttendance={liveInitialAttendance}
+        initialRollCalls={liveInitialRollCalls}
+        savedVenues={savedVenues}
+      />
 
       {/* Key Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">

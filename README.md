@@ -52,6 +52,7 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
 
 ### 📸 Private End-of-Day Squad Memories Vault (`/memories` & Portal)
 - **Date-First 1–3 Photo Rule**: Enforced directly in PostgreSQL (`CHECK (slot BETWEEN 1 AND 3)` + unique `(memory_id, slot)`), letting both Coach and PIN-verified swimmers contribute up to 3 memories per date.
+- **5-Day Swimmer Upload Window & New-Session Lock (`memory-lock`)**: Automatically locks previous memory dates for swimmers after 5 days (or when a newer swim session starts) while allowing Coach/Admin overrides at any time, paired with a dedicated **Today's New Memory Day** upload banner and always-visible **Saved Memories List**.
 - **Private Storage + Smart Compression**: Client-side `<canvas>` WebP/JPEG resizing (~200–400 KB), server-side image magic-byte validation, private `squad-memories` Supabase Storage bucket, and batched 1-hour Signed URLs.
 - **Magazine Collages, Auto-Attendees & Shareable Polaroids**: Adaptive 1 / 2 / 3-photo bento layouts, full-screen lightbox with save/download, auto-tagged **"Who Swam That Day"** roster badges, clickable `📸` links inside Attendance History, and 1-tap **1080×1350 Polaroid Memory Cards** for WhatsApp and Stories.
 
@@ -65,6 +66,7 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
 - **Monthly & All-Time Squad Wrapped**: 4-slide interactive recap modal (accessible from both the Swimmer Portal and Admin Analytics) highlighting real GPS **Earliest Bird on Deck**, **#1 Pool Boss**, **Distance Machine**, **Polla King**, personal month spotlight, and a 1-tap **1080×1350 Shareable Wrapped PNG**.
 
 ### ⚡ Admin Aquatic Control Room
+- **Live Poolside Arrival Radar & Map Monitor (`/dashboard` & `/attendance`)**: Zero-refresh real-time dashboard panel polling `/api/live-attendance` every 4 seconds with an interactive Leaflet geofence map (Dark Tactical Radar & Daylight themes), live `#1..#N` arrival pins plotted at actual GPS distances, outer-perimeter en-route roll-call pins, a chronological **"Who Came & When"** arrival feed, synthesized Web Audio API arrival ringtones (*Aquatic Chime*, *Stadium Bell*, *Sonar Ping*), and an optional Web Speech API voice announcer.
 - **High-Speed Attendance Register**: Five distinct states (`Present`, `Late`, `Absent`, `Excused`, `Not Marked`), desktop keyboard shortcuts (`P`, `A`, `L`, `E`, `U`), bulk actions with confetti, optimistic UI with rollback, and full audit logging.
 - **Session Lifecycle & Recurrence**: Single and recurring weekly series generators, per-session pool pin overrides, finalize/reopen locks, `.ics` calendar export, quick session photo uploads, and safe cascade deletion.
 - **Automated Email Reminder Engine**: Seven responsive React Email templates dispatched via Resend with atomic claim keys, idempotency headers, consent checks, one-click opt-out, and daily Vercel Cron (`30 2 * * *` UTC).
@@ -295,6 +297,7 @@ SwimTrack/
 │   │   ├── (admin)/                # Protected Admin Control Room (dashboard, attendance, swimmers, sessions, calendar, memories, splits, reminders, analytics, settings)
 │   │   ├── api/
 │   │   │   ├── cron/send-reminders/# Bearer-protected daily Vercel Cron handler
+│   │   │   ├── live-attendance/    # Real-time zero-refresh poolside arrival radar & map endpoint
 │   │   │   ├── memories/           # Private photo upload, metadata, delete & authenticated download proxy
 │   │   │   ├── reactions/          # Toggleable emoji reactions on memories & chalkboard
 │   │   │   ├── expenses/           # After-swim LKR bill splits & payment status toggles
@@ -388,7 +391,7 @@ npm run lint
 # TypeScript strict typecheck
 npm run typecheck
 
-# Vitest unit & integration test suite (100 tests across 12 suites)
+# Vitest unit & integration test suite (101 tests across 12 suites)
 npm run test
 
 # Playwright E2E browser tests (Desktop & Mobile viewports)

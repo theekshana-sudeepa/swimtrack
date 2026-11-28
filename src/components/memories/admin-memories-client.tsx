@@ -474,6 +474,7 @@ export function AdminMemoriesClient({
         existingMemories={memories}
         sessions={sessions}
         defaultDate={uploadDefaultDate}
+        isAdmin={true}
         onUploaded={(updatedMemory) => {
           setMemories((prev) => {
             const exists = prev.some((m) => m.id === updatedMemory.id);

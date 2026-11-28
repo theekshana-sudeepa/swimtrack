@@ -13,6 +13,8 @@ import {
   Loader2,
   ImagePlus,
   AlertCircle,
+  Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { SquadMemory, SwimSession } from "@/types/database";
 import {
@@ -20,23 +22,16 @@ import {
   formatBytes,
   type CompressedPhotoResult,
 } from "@/lib/image-compress";
+import {
+  MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS,
+  getMemoryDateLockStatus,
+  getTodayColomboDate,
+  shiftDateByDays,
+} from "@/lib/memory-lock";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const MAX_PHOTOS_PER_DAY = 3;
-
-function getTodayColomboDate(): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Colombo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().split("T")[0];
-  }
-}
 
 export interface MemoryUploadModalProps {
   isOpen: boolean;
@@ -49,6 +44,8 @@ export interface MemoryUploadModalProps {
   defaultTitle?: string | null;
   /** Pass swimmer token when uploading from the Swimmer Portal */
   swimmerToken?: string | null;
+  /** Coach/Admin bypasses the 5-day swimmer upload window lock */
+  isAdmin?: boolean;
   onUploaded: (memory: SquadMemory) => void;
 }
 
@@ -67,9 +64,13 @@ export function MemoryUploadModal({
   defaultLocation,
   defaultTitle,
   swimmerToken,
+  isAdmin = false,
   onUploaded,
 }: MemoryUploadModalProps) {
-  const [memoryDate, setMemoryDate] = React.useState(defaultDate || getTodayColomboDate());
+  const todayDate = getTodayColomboDate();
+  const minSwimmerDate = shiftDateByDays(todayDate, -MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS);
+
+  const [memoryDate, setMemoryDate] = React.useState(defaultDate || todayDate);
   const [title, setTitle] = React.useState(defaultTitle || "");
   const [location, setLocation] = React.useState(defaultLocation || "");
   const [caption, setCaption] = React.useState("");
@@ -79,10 +80,24 @@ export function MemoryUploadModal({
   const [isDragging, setIsDragging] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  // Sync defaults when modal opens
+  // Sync defaults when modal opens (automatically snap swimmers to Today if requested defaultDate is locked)
   React.useEffect(() => {
     if (!isOpen) return;
-    const initialDate = defaultDate || getTodayColomboDate();
+    const today = getTodayColomboDate();
+    let initialDate = defaultDate || today;
+
+    if (!isAdmin && initialDate) {
+      const checkLock = getMemoryDateLockStatus({
+        memoryDate: initialDate,
+        isAdmin: false,
+        sessions,
+        referenceDateStr: today,
+      });
+      if (checkLock.isLockedForSwimmer) {
+        initialDate = today;
+      }
+    }
+
     setMemoryDate(initialDate);
     const matchedMem = existingMemories.find((m) => m.memory_date === initialDate);
     const matchedSess = sessions.find((s) => s.date === initialDate);
@@ -93,7 +108,7 @@ export function MemoryUploadModal({
       prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
       return [];
     });
-  }, [isOpen, defaultDate, defaultTitle, defaultLocation, existingMemories, sessions]);
+  }, [isOpen, defaultDate, defaultTitle, defaultLocation, existingMemories, sessions, isAdmin]);
 
   // Cleanup preview object URLs on unmount
   React.useEffect(() => {
@@ -105,6 +120,14 @@ export function MemoryUploadModal({
 
   if (!isOpen) return null;
 
+  const lockStatus = getMemoryDateLockStatus({
+    memoryDate,
+    isAdmin,
+    sessions,
+    referenceDateStr: todayDate,
+  });
+  const isDateBlocked = !lockStatus.canUpload;
+
   const existingForDate = existingMemories.find((m) => m.memory_date === memoryDate) || null;
   const matchedSession =
     (defaultSessionId && sessions.find((s) => s.id === defaultSessionId && s.date === memoryDate)) ||
@@ -113,7 +136,7 @@ export function MemoryUploadModal({
 
   const alreadyUsedCount = existingForDate?.photos.length || 0;
   const remainingSlots = Math.max(0, MAX_PHOTOS_PER_DAY - alreadyUsedCount);
-  const canAddMoreCount = Math.max(0, remainingSlots - pendingPhotos.length);
+  const canAddMoreCount = isDateBlocked ? 0 : Math.max(0, remainingSlots - pendingPhotos.length);
 
   function handleDateChange(nextDate: string) {
     setMemoryDate(nextDate);
@@ -126,6 +149,10 @@ export function MemoryUploadModal({
     } else if (sess) {
       setTitle(`${sess.title} Memories`);
       setLocation(sess.location || "");
+      setCaption("");
+    } else {
+      setTitle("");
+      setLocation("");
       setCaption("");
     }
     // Trim pending photos if new date has fewer remaining slots
@@ -140,6 +167,14 @@ export function MemoryUploadModal({
   async function processFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList || []);
     if (incoming.length === 0) return;
+
+    if (isDateBlocked) {
+      toast.error(
+        lockStatus.reason ||
+          `Uploads for ${memoryDate} are locked after ${MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS} days.`
+      );
+      return;
+    }
 
     if (canAddMoreCount <= 0) {
       toast.error(
@@ -193,6 +228,13 @@ export function MemoryUploadModal({
     e.preventDefault();
     if (!memoryDate) {
       toast.error("Please select the memory date.");
+      return;
+    }
+    if (isDateBlocked) {
+      toast.error(
+        lockStatus.reason ||
+          `Uploads for ${memoryDate} are locked. Switch to today (${todayDate}) to upload new memories.`
+      );
       return;
     }
     if (pendingPhotos.length === 0) {
@@ -268,7 +310,9 @@ export function MemoryUploadModal({
                 Add End-of-Day Squad Photos
               </h3>
               <p className="text-[11px] text-muted-foreground mt-0.5">
-                Save 1 to 3 photos per date — visible on every swimmer&apos;s private portal
+                {isAdmin
+                  ? "Coach Override Active • Upload 1 to 3 photos for today or any past session date"
+                  : `Upload 1 to 3 photos for today (${todayDate}) • Past dates lock after ${MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS} days`}
               </p>
             </div>
           </div>
@@ -288,17 +332,30 @@ export function MemoryUploadModal({
           {/* Date Picker + Slot Availability Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label
-                htmlFor="memory-date-input"
-                className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"
-              >
-                <Calendar className="w-3.5 h-3.5 text-aqua" />
-                <span>Memory Date *</span>
-              </label>
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="memory-date-input"
+                  className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-aqua" />
+                  <span>Memory Date *</span>
+                </label>
+                {memoryDate !== todayDate && (
+                  <button
+                    type="button"
+                    onClick={() => handleDateChange(todayDate)}
+                    className="text-[10px] font-extrabold text-aqua hover:underline"
+                  >
+                    Jump to Today ({todayDate})
+                  </button>
+                )}
+              </div>
               <input
                 id="memory-date-input"
                 type="date"
                 required
+                min={!isAdmin ? minSwimmerDate : undefined}
+                max={!isAdmin ? todayDate : undefined}
                 value={memoryDate}
                 onChange={(e) => handleDateChange(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-secondary/40 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-aqua/60"
@@ -312,7 +369,9 @@ export function MemoryUploadModal({
               <div
                 className={cn(
                   "px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between",
-                  remainingSlots === 0
+                  isDateBlocked
+                    ? "bg-amber-400/10 border-amber-400/35 text-amber-300"
+                    : remainingSlots === 0
                     ? "bg-coral/10 border-coral/30 text-coral"
                     : "bg-aqua/10 border-aqua/30 text-aqua"
                 )}
@@ -321,7 +380,9 @@ export function MemoryUploadModal({
                   {alreadyUsedCount + pendingPhotos.length} / {MAX_PHOTOS_PER_DAY} slots used
                 </span>
                 <span className="text-[10px] font-mono opacity-90">
-                  {remainingSlots === 0
+                  {isDateBlocked
+                    ? "🔒 Locked"
+                    : remainingSlots === 0
                     ? "Date Full"
                     : `${canAddMoreCount} left`}
                 </span>
@@ -329,7 +390,18 @@ export function MemoryUploadModal({
             </div>
           </div>
 
-          {matchedSession && (
+          {/* Admin Override Notice when uploading to a date that is locked for swimmers */}
+          {isAdmin && lockStatus.isLockedForSwimmer && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 text-[11px] text-amber-300 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 shrink-0 text-amber-400" />
+              <span>
+                <strong>Coach Override Active:</strong> Swimmer uploads are locked for{" "}
+                <strong>{memoryDate}</strong> ({lockStatus.badgeLabel}), but as Admin you can still upload or update photos.
+              </span>
+            </div>
+          )}
+
+          {matchedSession && !isDateBlocked && (
             <div className="px-3.5 py-2 rounded-xl bg-seafoam/10 border border-seafoam/25 text-[11px] text-seafoam flex items-center gap-2">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>
@@ -338,8 +410,31 @@ export function MemoryUploadModal({
             </div>
           )}
 
-          {/* Photo Dropzone */}
-          {remainingSlots === 0 ? (
+          {/* Photo Dropzone or Locked State */}
+          {isDateBlocked ? (
+            <div className="p-4 rounded-2xl bg-amber-400/10 border border-amber-400/35 text-xs text-amber-200 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                <div className="space-y-1">
+                  <div className="font-extrabold text-foreground">
+                    Uploads Locked for {memoryDate} ({lockStatus.badgeLabel})
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    {lockStatus.reason ||
+                      `Swimmers can only upload photos within ${MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS} days of the session day. Only the Squad Coach (Admin) can upload to older archived dates.`}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleDateChange(todayDate)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 font-extrabold text-xs shadow-sm transition-all active:scale-95"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span>Switch to Today&apos;s New Day ({todayDate})</span>
+              </button>
+            </div>
+          ) : remainingSlots === 0 ? (
             <div className="p-4 rounded-2xl bg-coral/10 border border-coral/30 text-xs text-coral flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
@@ -399,7 +494,7 @@ export function MemoryUploadModal({
                     {isCompressing
                       ? "Optimizing photo for fast squad viewing..."
                       : canAddMoreCount > 0
-                      ? `Tap to choose or drop up to ${canAddMoreCount} photo${canAddMoreCount === 1 ? "" : "s"}`
+                      ? `Tap to choose or drop up to ${canAddMoreCount} photo${canAddMoreCount === 1 ? "" : "s"} for ${memoryDate}`
                       : "All 3 slots filled for this date"}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
@@ -473,10 +568,11 @@ export function MemoryUploadModal({
                 <input
                   type="text"
                   maxLength={120}
+                  disabled={isDateBlocked}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Post-Swim Coffee & Hangout"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua disabled:opacity-50"
                 />
               </div>
 
@@ -488,10 +584,11 @@ export function MemoryUploadModal({
                 <input
                   type="text"
                   maxLength={140}
+                  disabled={isDateBlocked}
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="e.g. Barista Cafe after swim"
-                  className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                  className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua disabled:opacity-50"
                 />
               </div>
             </div>
@@ -503,10 +600,11 @@ export function MemoryUploadModal({
               <textarea
                 rows={2}
                 maxLength={500}
+                disabled={isDateBlocked}
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
                 placeholder="Write a short memory for the squad to look back on..."
-                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua resize-none"
+                className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua resize-none disabled:opacity-50"
               />
             </div>
           </div>
@@ -529,7 +627,13 @@ export function MemoryUploadModal({
               </button>
               <button
                 type="submit"
-                disabled={isUploading || isCompressing || pendingPhotos.length === 0 || remainingSlots === 0}
+                disabled={
+                  isUploading ||
+                  isCompressing ||
+                  pendingPhotos.length === 0 ||
+                  remainingSlots === 0 ||
+                  isDateBlocked
+                }
                 className="px-4 py-2.5 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 font-extrabold text-xs inline-flex items-center gap-1.5 shadow-md transition-all active:scale-95 disabled:opacity-40"
               >
                 {isUploading ? (
@@ -541,7 +645,8 @@ export function MemoryUploadModal({
                   <>
                     <Upload className="w-3.5 h-3.5" />
                     <span>
-                      Save {pendingPhotos.length > 0 ? `${pendingPhotos.length} ` : ""}Memor{pendingPhotos.length === 1 ? "y" : "ies"}
+                      Save {pendingPhotos.length > 0 ? `${pendingPhotos.length} ` : ""}Memor
+                      {pendingPhotos.length === 1 ? "y" : "ies"}
                     </span>
                   </>
                 )}

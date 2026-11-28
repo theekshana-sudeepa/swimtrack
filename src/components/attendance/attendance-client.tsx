@@ -30,6 +30,7 @@ import {
   Info,
   MapPin,
   Trash2,
+  Radio,
 } from "lucide-react";
 import {
   AttendanceRecord,
@@ -58,6 +59,13 @@ import { formatTime, getInitials, cn } from "@/lib/utils";
 
 const MapLocationPickerModal = dynamic(
   () => import("@/components/sessions/map-location-picker").then((m) => m.MapLocationPickerModal),
+  { ssr: false }
+);
+const LiveAttendanceRadarPanel = dynamic(
+  () =>
+    import("@/components/dashboard/live-attendance-radar-panel").then(
+      (m) => m.LiveAttendanceRadarPanel
+    ),
   { ssr: false }
 );
 import {
@@ -96,6 +104,7 @@ export function AttendanceClient({
   const [currentSession, setCurrentSession] = React.useState<SwimSession>(session);
   const [venues, setVenues] = React.useState<PoolVenue[]>(savedVenues);
   const [showMapPicker, setShowMapPicker] = React.useState(false);
+  const [showLiveRadar, setShowLiveRadar] = React.useState(false);
 
   React.useEffect(() => {
     setVenues(savedVenues);
@@ -772,6 +781,17 @@ export function AttendanceClient({
 
   return (
     <div className="space-y-6">
+      {/* Collapsible Live Poolside Arrival Radar & Map Monitor */}
+      {showLiveRadar && (
+        <LiveAttendanceRadarPanel
+          initialSession={currentSession}
+          allSessions={allSessions}
+          initialAttendance={attendance}
+          initialRollCalls={[]}
+          savedVenues={venues}
+        />
+      )}
+
       {/* Session Header Panel */}
       <div className="p-6 rounded-3xl border border-border bg-card shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -832,6 +852,21 @@ export function AttendanceClient({
 
           {/* Quick Session State Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowLiveRadar((v) => !v)}
+              aria-label="Toggle Live Poolside Arrival Radar and Ringtone Monitor"
+              className={cn(
+                "p-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 transition-all",
+                showLiveRadar
+                  ? "border-seafoam bg-seafoam/20 text-seafoam shadow-md"
+                  : "border-seafoam/40 bg-seafoam/10 hover:bg-seafoam/20 text-seafoam"
+              )}
+              title="Open Live Poolside Radar Map & Arrival Ringtone Monitor"
+            >
+              <Radio className="w-4 h-4 animate-pulse" />
+              <span>{showLiveRadar ? "Hide Live Radar" : "Live Radar 🔔"}</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowMapPicker(true)}

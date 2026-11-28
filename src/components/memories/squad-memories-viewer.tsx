@@ -18,12 +18,21 @@ import {
   Loader2,
   Share2,
   Waves,
+  Lock,
+  Unlock,
+  ShieldCheck,
+  ListFilter,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { SquadMemory, SquadMemoryPhoto, SwimSession } from "@/types/database";
 import { MemoryUploadModal } from "./memory-upload-modal";
 import { ReactionBar } from "@/components/social/reaction-bar";
 import { shareOrDownloadPolaroid } from "@/lib/polaroid-generator";
+import {
+  MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS,
+  getMemoryDateLockStatus,
+  getTodayColomboDate,
+} from "@/lib/memory-lock";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -91,6 +100,16 @@ export function SquadMemoriesViewer({
 
   const reactorKey = isAdmin ? "admin" : `swimmer:${currentSwimmerId || "guest"}`;
   const reactorName = isAdmin ? "Squad Coach" : currentSwimmerName || "Swimmer";
+  const todayDate = getTodayColomboDate();
+  const todayBadge = React.useMemo(() => formatMemoryDateBadge(todayDate), [todayDate]);
+  const todayMemory = React.useMemo(
+    () => memories.find((m) => m.memory_date === todayDate) || null,
+    [memories, todayDate]
+  );
+  const todaySession = React.useMemo(
+    () => sessions.find((s) => s.date === todayDate && s.status !== "cancelled") || null,
+    [sessions, todayDate]
+  );
 
   async function handleSharePolaroid(memory: SquadMemory, photo: SquadMemoryPhoto) {
     if (sharingPolaroidId) return;
@@ -195,8 +214,15 @@ export function SquadMemoriesViewer({
     setSelectedMemoryId(updatedMemory.id);
   }
 
-  function canDeletePhoto(photo: SquadMemoryPhoto): boolean {
+  function canDeletePhoto(memory: SquadMemory, photo: SquadMemoryPhoto): boolean {
     if (isAdmin) return true;
+    const lock = getMemoryDateLockStatus({
+      memoryDate: memory.memory_date,
+      isAdmin: false,
+      sessions,
+      referenceDateStr: todayDate,
+    });
+    if (lock.isLockedForSwimmer) return false;
     return Boolean(
       currentSwimmerId &&
         photo.uploaded_by_swimmer_id &&
@@ -322,29 +348,70 @@ export function SquadMemoriesViewer({
           </div>
 
           <div className="flex items-center gap-2">
-            {memories.length > 1 && (
+            {memories.length >= 1 && (
               <button
                 type="button"
                 onClick={() => setShowArchiveModal(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-foreground text-[11px] font-bold transition-colors"
               >
                 <Grid className="w-3.5 h-3.5 text-aqua" />
-                <span>All Dates ({memories.length})</span>
+                <span>Memories List ({memories.length})</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => {
-                setUploadDefaultDate(undefined);
+                setUploadDefaultDate(todayDate);
                 setShowUploadModal(true);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 text-[11px] font-extrabold shadow-sm transition-all active:scale-95"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span>Add Photo</span>
+              <span>Upload Today</span>
             </button>
           </div>
         </div>
+
+        {/* Today's New Day Upload Slot Banner (Shown when today has 0 photos yet, so past locked memories never block today's uploads) */}
+        {!todayMemory && (
+          <div className="p-3.5 sm:p-4 rounded-2xl border border-aqua/35 bg-gradient-to-r from-aqua/10 via-seafoam/10 to-ocean-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-seafoam/20 border border-seafoam/40 text-seafoam text-[10px] font-black uppercase tracking-wider">
+                  <Unlock className="w-3 h-3" />
+                  <span>Today&apos;s New Memory Day Open</span>
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-aqua/15 border border-aqua/30 text-aqua text-[10px] font-black font-mono">
+                  <Calendar className="w-2.5 h-2.5" />
+                  <span>{todayBadge.fullLabel}</span>
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-secondary/70 border border-border text-[10px] font-bold font-mono text-muted-foreground">
+                  0/3 photos
+                </span>
+              </div>
+              <p className="text-xs font-bold text-foreground">
+                {todaySession
+                  ? `${todaySession.title} — Ready for today's squad photos!`
+                  : `No photos uploaded for today (${todayBadge.day} ${todayBadge.monthShort}) yet`}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Upload 1 to 3 photos for today&apos;s new day. Previous session dates automatically lock after {MEMORY_SWIMMER_UPLOAD_WINDOW_DAYS} days (Admin can still manage locked archives).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setUploadDefaultDate(todayDate);
+                setShowUploadModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 text-xs font-extrabold shadow-md shrink-0 transition-all active:scale-95"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>+ Upload Today ({todayBadge.day} {todayBadge.monthShort})</span>
+            </button>
+          </div>
+        )}
 
         {/* Empty State */}
         {!featuredMemory ? (
@@ -378,6 +445,12 @@ export function SquadMemoriesViewer({
             {(() => {
               const badge = formatMemoryDateBadge(featuredMemory.memory_date);
               const photoCount = featuredMemory.photos.length;
+              const featuredLock = getMemoryDateLockStatus({
+                memoryDate: featuredMemory.memory_date,
+                isAdmin,
+                sessions,
+                referenceDateStr: todayDate,
+              });
               return (
                 <motion.div
                   key={featuredMemory.id}
@@ -395,6 +468,20 @@ export function SquadMemoriesViewer({
                       <span className="px-2 py-0.5 rounded-full bg-secondary border border-border text-[10px] font-bold text-muted-foreground font-mono">
                         {photoCount}/3 photos
                       </span>
+                      {featuredLock.isLockedForSwimmer ? (
+                        <span
+                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[10px] font-extrabold"
+                          title={featuredLock.reason || "Locked for swimmer uploads"}
+                        >
+                          <Lock className="w-3 h-3 text-amber-400" />
+                          <span>{featuredLock.badgeLabel}</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-seafoam/15 border border-seafoam/35 text-seafoam text-[10px] font-extrabold">
+                          <Unlock className="w-3 h-3" />
+                          <span>{featuredLock.badgeLabel}</span>
+                        </span>
+                      )}
                       {featuredMemory.location && (
                         <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground font-medium truncate">
                           <MapPin className="w-3 h-3 text-coral shrink-0" />
@@ -403,18 +490,40 @@ export function SquadMemoriesViewer({
                       )}
                     </div>
 
-                    {photoCount < 3 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUploadDefaultDate(featuredMemory.memory_date);
-                          setShowUploadModal(true);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-aqua hover:underline underline-offset-4"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Add {3 - photoCount} more for this day</span>
-                      </button>
+                    {photoCount < 3 ? (
+                      featuredLock.canUpload ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadDefaultDate(featuredMemory.memory_date);
+                            setShowUploadModal(true);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-aqua hover:underline underline-offset-4"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>
+                            {isAdmin && featuredLock.isLockedForSwimmer
+                              ? `Coach Override: Add ${3 - photoCount} more`
+                              : `Add ${3 - photoCount} more for this day`}
+                          </span>
+                        </button>
+                      ) : (
+                        <span
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300/90"
+                          title={
+                            featuredLock.reason ||
+                            "Past memory uploads are locked after 5 days. Only the Squad Coach can add photos to locked dates."
+                          }
+                        >
+                          <Lock className="w-3 h-3 text-amber-400" />
+                          <span>Locked · Coach Only</span>
+                        </span>
+                      )
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-seafoam">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>3/3 Complete</span>
+                      </span>
                     )}
                   </div>
 
@@ -557,53 +666,134 @@ export function SquadMemoriesViewer({
               );
             })()}
 
-            {/* Horizontal Memory Date Strip (switch between dates effortlessly) */}
-            {memories.length > 1 && (
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-0.5">
-                  <span>Memory Timeline ({totalPhotosCount} photos across {memories.length} days)</span>
-                  <span>Tap a date to view</span>
+            {/* Always-Visible Saved Memories List (Even when there is only 1 saved memory!) */}
+            {memories.length >= 1 && (
+              <div className="space-y-2.5 pt-2 border-t border-border/70">
+                <div className="flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground px-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <ListFilter className="w-3.5 h-3.5 text-aqua" />
+                    <span>
+                      Saved Memories List ({memories.length} {memories.length === 1 ? "Day" : "Days"} &bull; {totalPhotosCount} {totalPhotosCount === 1 ? "Photo" : "Photos"})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowArchiveModal(true)}
+                    className="text-[10px] font-bold text-aqua hover:underline normal-case"
+                  >
+                    Open Full Vault
+                  </button>
                 </div>
-                <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-                  {memories.slice(0, 12).map((mem) => {
+
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {memories.map((mem) => {
                     const badge = formatMemoryDateBadge(mem.memory_date);
                     const cover = mem.photos[0];
                     const isSelected = mem.id === featuredMemory.id;
+                    const memLock = getMemoryDateLockStatus({
+                      memoryDate: mem.memory_date,
+                      isAdmin,
+                      sessions,
+                      referenceDateStr: todayDate,
+                    });
                     return (
-                      <button
+                      <div
                         key={mem.id}
-                        type="button"
                         onClick={() => setSelectedMemoryId(mem.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedMemoryId(mem.id);
+                          }
+                        }}
                         className={cn(
-                          "group shrink-0 w-28 rounded-2xl border overflow-hidden text-left transition-all",
+                          "group w-full p-2.5 rounded-2xl border flex items-center justify-between gap-3 text-left transition-all cursor-pointer",
                           isSelected
-                            ? "border-aqua ring-2 ring-aqua/40 shadow-md"
-                            : "border-border/80 hover:border-aqua/40 opacity-85 hover:opacity-100"
+                            ? "border-aqua bg-aqua/10 ring-1 ring-aqua/30 shadow-sm"
+                            : "border-border/80 bg-secondary/25 hover:border-aqua/40 hover:bg-secondary/40"
                         )}
                       >
-                        <div className="relative h-16 bg-ocean-950 overflow-hidden">
-                          {cover?.signed_url && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={cover.signed_url}
-                              alt={mem.title}
-                              loading="lazy"
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                            />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="relative w-16 h-12 rounded-xl bg-ocean-950 overflow-hidden shrink-0 border border-border/60">
+                            {cover?.signed_url && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={cover.signed_url}
+                                alt={mem.title}
+                                loading="lazy"
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              />
+                            )}
+                            <span className="absolute bottom-1 right-1 px-1.5 py-0.2 rounded bg-black/75 text-[9px] font-mono font-bold text-white">
+                              {mem.photos.length}/3
+                            </span>
+                          </div>
+
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-black font-mono text-aqua">
+                                {badge.fullLabel}
+                              </span>
+                              {memLock.isLockedForSwimmer ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-[9px] font-bold">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  <span>Locked</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-seafoam/15 border border-seafoam/30 text-seafoam text-[9px] font-bold">
+                                  <Unlock className="w-2.5 h-2.5" />
+                                  <span>{memLock.daysElapsed === 0 ? "Today" : `${memLock.daysRemaining}d left`}</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-extrabold text-foreground truncate">
+                              {mem.title}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted-foreground">
+                              {mem.location && (
+                                <span className="truncate max-w-[180px] flex items-center gap-0.5">
+                                  <MapPin className="w-2.5 h-2.5 text-coral shrink-0" />
+                                  <span className="truncate">{mem.location}</span>
+                                </span>
+                              )}
+                              {mem.attendees && mem.attendees.length > 0 && (
+                                <span className="text-seafoam font-semibold">
+                                  🏊 {mem.attendees.length} swam
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {mem.photos.length < 3 && memLock.canUpload && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUploadDefaultDate(mem.memory_date);
+                                setShowUploadModal(true);
+                              }}
+                              className="px-2.5 py-1 rounded-xl bg-aqua/15 hover:bg-aqua/25 border border-aqua/35 text-aqua text-[10px] font-extrabold transition-colors"
+                            >
+                              + Add
+                            </button>
                           )}
-                          <span className="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-black/70 text-[9px] font-mono font-bold text-white">
-                            {mem.photos.length}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedMemoryId(mem.id);
+                              setLightbox({ memoryId: mem.id, photoIndex: 0 });
+                            }}
+                            className="px-2.5 py-1 rounded-xl border border-border bg-card hover:bg-secondary text-foreground text-[10px] font-bold transition-colors"
+                          >
+                            View
+                          </button>
                         </div>
-                        <div className="px-2 py-1.5 bg-card">
-                          <div className="text-[10px] font-black font-mono text-aqua">
-                            {badge.day} {badge.monthShort}
-                          </div>
-                          <div className="text-[10px] text-muted-foreground truncate">
-                            {mem.title}
-                          </div>
-                        </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -677,7 +867,7 @@ export function SquadMemoriesViewer({
                 <span className="hidden sm:inline">Save Photo</span>
               </a>
 
-              {canDeletePhoto(lightboxPhoto) && (
+              {canDeletePhoto(lightboxMemory, lightboxPhoto) && (
                 <button
                   type="button"
                   disabled={busyPhotoId === lightboxPhoto.id}
@@ -930,6 +1120,7 @@ export function SquadMemoriesViewer({
         sessions={sessions}
         defaultDate={uploadDefaultDate}
         swimmerToken={swimmerToken}
+        isAdmin={isAdmin}
         onUploaded={handleUploaded}
       />
     </>

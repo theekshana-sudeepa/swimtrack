@@ -6,8 +6,11 @@ import {
   addPhotosToMemoryDate,
   deleteMemoryOrPhoto,
   updateMemoryDetails,
+  getTodayColomboDate,
+  getMemoryDateLockStatus,
   type MemoryActor,
 } from "./memories-service";
+import { shiftDateByDays } from "./memory-lock";
 
 // Minimal valid magic-byte buffers for JPEG, PNG, and WebP
 const FAKE_JPEG = Buffer.from([
@@ -65,10 +68,12 @@ describe("Squad Memories Service", () => {
   });
 
   it("enforces the strict 1–3 photos per date limit across coach and swimmers", async () => {
-    // Swimmer A uploads 2 photos for a date
+    const todayDate = getTodayColomboDate();
+
+    // Swimmer A uploads 2 photos for today
     const first = await addPhotosToMemoryDate({
       actor: swimmerA,
-      memoryDate: "2026-05-10",
+      memoryDate: todayDate,
       title: "Post-Swim Coffee",
       location: "Barista Cafe",
       files: [
@@ -84,7 +89,7 @@ describe("Squad Memories Service", () => {
     // Swimmer B tries to add 2 more -> blocked because only 1 slot left
     const overLimit = await addPhotosToMemoryDate({
       actor: swimmerB,
-      memoryDate: "2026-05-10",
+      memoryDate: todayDate,
       files: [
         { buffer: FAKE_PNG, mimeType: "image/png" },
         { buffer: FAKE_JPEG, mimeType: "image/jpeg" },
@@ -98,7 +103,7 @@ describe("Squad Memories Service", () => {
     // Swimmer B adds 1 photo -> fills slot #3 cleanly
     const third = await addPhotosToMemoryDate({
       actor: swimmerB,
-      memoryDate: "2026-05-10",
+      memoryDate: todayDate,
       files: [{ buffer: FAKE_PNG, mimeType: "image/png" }],
     });
     expect(third.ok).toBe(true);
@@ -109,7 +114,7 @@ describe("Squad Memories Service", () => {
     // Admin tries adding a 4th photo -> blocked (3/3 full)
     const fourth = await addPhotosToMemoryDate({
       actor: adminActor,
-      memoryDate: "2026-05-10",
+      memoryDate: todayDate,
       files: [{ buffer: FAKE_JPEG, mimeType: "image/jpeg" }],
     });
     expect(fourth.ok).toBe(false);
@@ -118,10 +123,69 @@ describe("Squad Memories Service", () => {
     }
   });
 
+  it("locks swimmer uploads after 5 days or when a newer session starts, while allowing Admin overrides", async () => {
+    const todayDate = getTodayColomboDate();
+    const sevenDaysAgo = shiftDateByDays(todayDate, -7); // e.g., 21st when today is 28th
+
+    const swimmerLock = getMemoryDateLockStatus({
+      memoryDate: sevenDaysAgo,
+      isAdmin: false,
+    });
+    expect(swimmerLock.isExpired5Days).toBe(true);
+    expect(swimmerLock.isLockedForSwimmer).toBe(true);
+    expect(swimmerLock.canUpload).toBe(false);
+
+    const adminLock = getMemoryDateLockStatus({
+      memoryDate: sevenDaysAgo,
+      isAdmin: true,
+    });
+    expect(adminLock.isLockedForSwimmer).toBe(true);
+    expect(adminLock.canUpload).toBe(true);
+
+    // Swimmer trying to upload to a date 7 days ago -> strictly blocked with 403
+    const swimmerBlocked = await addPhotosToMemoryDate({
+      actor: swimmerA,
+      memoryDate: sevenDaysAgo,
+      title: "Late Upload Attempt",
+      files: [{ buffer: FAKE_JPEG, mimeType: "image/jpeg" }],
+    });
+    expect(swimmerBlocked.ok).toBe(false);
+    if (!swimmerBlocked.ok) {
+      expect(swimmerBlocked.status).toBe(403);
+    }
+
+    // Admin uploading to that same 7-days-ago date -> succeeds!
+    const adminAllowed = await addPhotosToMemoryDate({
+      actor: adminActor,
+      memoryDate: sevenDaysAgo,
+      title: "Coach Archive Upload",
+      files: [{ buffer: FAKE_JPEG, mimeType: "image/jpeg" }],
+    });
+    expect(adminAllowed.ok).toBe(true);
+
+    // Also verify new-session-started supersede lock within 5 days
+    const threeDaysAgo = shiftDateByDays(todayDate, -3);
+    const supersededLock = getMemoryDateLockStatus({
+      memoryDate: threeDaysAgo,
+      isAdmin: false,
+      sessions: [
+        {
+          date: shiftDateByDays(todayDate, -1),
+          start_time: "06:00:00",
+          status: "completed",
+        },
+      ],
+    });
+    expect(supersededLock.isSupersededByNewerSession).toBe(true);
+    expect(supersededLock.isLockedForSwimmer).toBe(true);
+    expect(supersededLock.canUpload).toBe(false);
+  });
+
   it("enforces photo ownership on delete, compacts slots, and promotes cover photo", async () => {
+    const todayDate = getTodayColomboDate();
     const res = await addPhotosToMemoryDate({
       actor: swimmerA,
-      memoryDate: "2026-05-12",
+      memoryDate: todayDate,
       title: "Weekend Hangout",
       files: [
         { buffer: FAKE_JPEG, mimeType: "image/jpeg" },
