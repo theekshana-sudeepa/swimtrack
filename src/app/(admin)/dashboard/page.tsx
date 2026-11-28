@@ -399,7 +399,7 @@ export default async function DashboardPage() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
                         className={cn(
-                          "w-8 h-8 rounded-full flex items-center justify-center font-black text-xs shrink-0",
+                          "w-7 h-7 rounded-lg flex items-center justify-center font-black text-[11px] shrink-0",
                           pos === 1
                             ? "bg-amber-400 text-ocean-950"
                             : pos === 2
@@ -411,6 +411,13 @@ export default async function DashboardPage() {
                       >
                         {isTied ? `=${pos}` : `#${pos}`}
                       </div>
+                      <SwimmerAvatar
+                        name={swimmer.full_name}
+                        nickname={swimmer.nickname}
+                        avatarUrl={swimmer.avatar_url}
+                        avatarColor={swimmer.avatar_color}
+                        size="sm"
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <h4 className="text-xs font-bold text-foreground truncate">

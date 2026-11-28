@@ -1244,7 +1244,7 @@ export function LiveAttendanceRadarPanel({
                           {/* Arrival Rank Badge (#1 First Splash, #2, etc.) */}
                           <div
                             className={cn(
-                              "w-9 h-9 rounded-xl font-black text-xs flex flex-col items-center justify-center shrink-0 border",
+                              "w-8 h-8 rounded-xl font-black text-[11px] flex flex-col items-center justify-center shrink-0 border",
                               arrivalOrder === 1
                                 ? "bg-amber-400 text-ocean-950 border-amber-300 shadow-sm"
                                 : isLate
@@ -1254,6 +1254,14 @@ export function LiveAttendanceRadarPanel({
                           >
                             <span>#{arrivalOrder}</span>
                           </div>
+
+                          <SwimmerAvatar
+                            name={displayName}
+                            nickname={nickname}
+                            avatarUrl={swimmer?.avatar_url}
+                            avatarColor={swimmer?.avatar_color}
+                            size="sm"
+                          />
 
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">

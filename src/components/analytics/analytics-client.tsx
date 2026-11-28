@@ -43,6 +43,7 @@ import {
   SQUAD_POINTS_RULES,
 } from "@/lib/squad-ranks";
 import { SquadWrappedModal } from "@/components/wrapped/squad-wrapped-modal";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { formatTime, cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -508,12 +509,23 @@ export function AnalyticsClient({
                       </span>
                     </td>
                     <td className="py-3 px-3 font-bold text-foreground">
-                      {swimmer.full_name}
-                      {swimmer.nickname && (
-                        <span className="text-muted-foreground font-normal ml-1">
-                          ({swimmer.nickname})
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2.5">
+                        <SwimmerAvatar
+                          name={swimmer.full_name}
+                          nickname={swimmer.nickname}
+                          avatarUrl={swimmer.avatar_url}
+                          avatarColor={swimmer.avatar_color}
+                          size="sm"
+                        />
+                        <div>
+                          <span>{swimmer.full_name}</span>
+                          {swimmer.nickname && (
+                            <span className="text-muted-foreground font-normal ml-1">
+                              ({swimmer.nickname})
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-3" title={points.breakdownText}>
                       <div className="font-mono font-black text-sm text-aqua cursor-help">
