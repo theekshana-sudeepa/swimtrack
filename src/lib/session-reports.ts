@@ -12,6 +12,8 @@ export interface SwimmerSessionStateItem {
   swimmerId: string;
   fullName: string;
   nickname?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
   sessionRole: SessionRole;
   squadRank: SquadRank;
   notes?: string | null;
@@ -139,6 +141,8 @@ export function generateSessionStateReport(
     const swimmer = rec.swimmer || swimmerMap.get(rec.swimmer_id);
     const fullName = swimmer?.full_name || "Swimmer";
     const nickname = swimmer?.nickname || null;
+    const avatarUrl = swimmer?.avatar_url || null;
+    const avatarColor = swimmer?.avatar_color || "ocean";
     const stats = swimmer?.attendance_stats;
     const squadRank = getSwimmerSquadRank(stats);
     const sessionRole = getSessionRoleForSwimmer(rec.status, rec.notes, stats);
@@ -149,6 +153,8 @@ export function generateSessionStateReport(
           swimmerId: rec.swimmer_id,
           fullName,
           nickname,
+          avatarUrl,
+          avatarColor,
           sessionRole,
           squadRank,
           notes: rec.notes,
@@ -163,6 +169,8 @@ export function generateSessionStateReport(
           swimmerId: rec.swimmer_id,
           fullName,
           nickname,
+          avatarUrl,
+          avatarColor,
           sessionRole,
           squadRank,
           minutesLate: mins,
@@ -180,6 +188,8 @@ export function generateSessionStateReport(
           swimmerId: rec.swimmer_id,
           fullName,
           nickname,
+          avatarUrl,
+          avatarColor,
           sessionRole,
           squadRank,
           reasonCategory: cat,
@@ -194,6 +204,8 @@ export function generateSessionStateReport(
           swimmerId: rec.swimmer_id,
           fullName,
           nickname,
+          avatarUrl,
+          avatarColor,
           sessionRole,
           squadRank,
           totalCareerAbsences: stats?.absent || 1,

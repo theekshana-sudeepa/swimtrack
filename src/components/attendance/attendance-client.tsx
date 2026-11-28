@@ -55,7 +55,8 @@ import {
 } from "@/actions/session-actions";
 import { getSessionVenueCoordinates } from "@/lib/geo-fence";
 import dynamic from "next/dynamic";
-import { formatTime, getInitials, cn } from "@/lib/utils";
+import { formatTime, cn } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 
 const MapLocationPickerModal = dynamic(
   () => import("@/components/sessions/map-location-picker").then((m) => m.MapLocationPickerModal),
@@ -1081,9 +1082,13 @@ export function AttendanceClient({
               >
                 {/* Swimmer Profile Info */}
                 <div className="flex items-center gap-3.5 min-w-[200px]">
-                  <div className="w-11 h-11 rounded-2xl bg-ocean-900 border border-aqua/30 text-aqua flex items-center justify-center font-extrabold text-sm shrink-0 shadow-sm">
-                    {swimmer ? getInitials(swimmer.full_name) : "??"}
-                  </div>
+                  <SwimmerAvatar
+                    name={swimmer?.full_name || "Swimmer"}
+                    nickname={swimmer?.nickname}
+                    avatarUrl={swimmer?.avatar_url}
+                    avatarColor={swimmer?.avatar_color}
+                    size="lg"
+                  />
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span className="font-bold text-sm text-foreground">

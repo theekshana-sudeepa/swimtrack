@@ -9,6 +9,8 @@ import { sendWelcomeEmail, sendAdminNewSwimmerAlert } from "@/lib/resend-service
 import { Swimmer } from "@/types/database";
 import { sanitizeString, sanitizeEmail, sanitizePhone, extractClientIp } from "@/lib/security";
 import { joinRateLimiter } from "@/lib/rate-limiter";
+import { updateSwimmerAvatar, MAX_AVATAR_UPLOAD_BYTES } from "@/lib/avatar-service";
+import { detectImageMimeFromBytes } from "@/lib/memories-service";
 
 export async function createSwimmerAction(formData: FormData) {
   await requireAdminSession();
@@ -25,7 +27,7 @@ export async function createSwimmerAction(formData: FormData) {
     return { error: "Please enter a valid swimmer name (at least 2 characters)." };
   }
 
-  const swimmer = DataStore.createSwimmer({
+  let swimmer = DataStore.createSwimmer({
     full_name,
     nickname,
     email,
@@ -37,6 +39,27 @@ export async function createSwimmerAction(formData: FormData) {
 
   // Persist directly to Supabase Postgres database
   await SupabaseDB.insertSwimmer(swimmer);
+
+  // Optional profile photo upload during swimmer creation
+  const avatarFile = formData.get("avatar_file");
+  if (avatarFile instanceof File && avatarFile.size > 0) {
+    if (avatarFile.size <= MAX_AVATAR_UPLOAD_BYTES) {
+      const buf = Buffer.from(await avatarFile.arrayBuffer());
+      const mime = detectImageMimeFromBytes(buf);
+      if (mime) {
+        const avatarRes = await updateSwimmerAvatar({
+          actor: { role: "admin", name: "Squad Coach", swimmerId: null, swimmerToken: null },
+          swimmerId: swimmer.id,
+          fileBuffer: buf,
+          mimeType: mime,
+          avatarColor: avatar_color,
+        });
+        if (avatarRes.ok) {
+          swimmer = avatarRes.swimmer;
+        }
+      }
+    }
+  }
 
   // Automatically dispatch Welcome Pass email if email provided
   if (email && email.includes("@")) {
@@ -76,7 +99,7 @@ export async function updateSwimmerAction(id: string, formData: FormData) {
     return { error: "Please enter a valid swimmer name (at least 2 characters)." };
   }
 
-  const updated = DataStore.updateSwimmer(id, {
+  let updated = DataStore.updateSwimmer(id, {
     full_name,
     nickname,
     email,
@@ -97,9 +120,41 @@ export async function updateSwimmerAction(id: string, formData: FormData) {
     email_reminders_enabled,
   });
 
+  // Optional profile photo upload or removal during edit
+  const removeAvatar = formData.get("remove_avatar") === "true";
+  const avatarFile = formData.get("avatar_file");
+  if (removeAvatar) {
+    const avatarRes = await updateSwimmerAvatar({
+      actor: { role: "admin", name: "Squad Coach", swimmerId: null, swimmerToken: null },
+      swimmerId: id,
+      avatarColor: avatar_color,
+      removePhoto: true,
+    });
+    if (avatarRes.ok) updated = avatarRes.swimmer;
+  } else if (avatarFile instanceof File && avatarFile.size > 0) {
+    if (avatarFile.size > MAX_AVATAR_UPLOAD_BYTES) {
+      return { error: "Profile photo is too large (max 2MB)." };
+    }
+    const buf = Buffer.from(await avatarFile.arrayBuffer());
+    const mime = detectImageMimeFromBytes(buf);
+    if (!mime) {
+      return { error: "Unsupported photo format. Please use JPG, PNG, or WebP." };
+    }
+    const avatarRes = await updateSwimmerAvatar({
+      actor: { role: "admin", name: "Squad Coach", swimmerId: null, swimmerToken: null },
+      swimmerId: id,
+      fileBuffer: buf,
+      mimeType: mime,
+      avatarColor: avatar_color,
+    });
+    if (avatarRes.ok) updated = avatarRes.swimmer;
+  }
+
   revalidatePath("/swimmers");
   revalidatePath(`/swimmers/${id}`);
   revalidatePath("/attendance");
+  revalidatePath("/dashboard");
+  revalidatePath("/portal");
 
   return { success: true, swimmer: updated };
 }

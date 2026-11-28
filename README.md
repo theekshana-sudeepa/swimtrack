@@ -46,8 +46,9 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
   - Server-clock time windows (`Asia/Colombo`) determine on-time vs. late arrivals regardless of device clock tampering.
 - **Saved Swimming Places & Map Pin Picker**: Manage custom pool venues (`pool_venues`) with Leaflet + OpenStreetMap search, draggable pins, Google Maps coordinate/link paste, adjustable geofence rings, and default venue sync across recurring series.
 
-### 🏆 Aqua Points Power Rankings & Check-In Ceremony
+### 🏆 Aqua Points Power Rankings, Profile Avatars & Check-In Ceremony
 - **Transparent Points Engine**: Scores on-time check-ins, late arrival minute decay, streak bonuses, GPS verification bonuses, excused protection, and Polla penalties with **true shared competition ties (`=1`)** and exclusive **Squad Crowns**.
+- **Interactive Profile Photo & Avatar Studio**: Both PIN-verified swimmers (for their own pass on `/portal/[token]`) and the Coach/Admin (for any swimmer on `/swimmers` and `/swimmers/[id]`) can upload, drag-to-pan, and zoom-crop profile photos into crisp `320×320` WebP avatars (~15–35 KB) or choose from 6 curated aquatic color themes (`ocean`, `aqua`, `seafoam`, `coral`, `amber`, `violet`), backed by the `swimmer-avatars` Supabase Storage bucket with automatic orphaned-file cleanup and fault-tolerant `app_settings` synchronization.
 - **Live Poolside Celebration**: Animated check-in modal with points odometer, confetti, and overtake callouts, paired with **Since-Last-Visit Rank Shift Alerts**, a **Next-Target Chase Meter**, and tap-to-inspect **Session Points Receipts**.
 
 ### 📸 Private End-of-Day Squad Memories Vault (`/memories` & Portal)
@@ -117,14 +118,14 @@ flowchart TD
     subgraph Vercel["Vercel Serverless Platform"]
         Middleware["Security Guard Middleware"]
         NextApp["Next.js 15 App Router"]
-        ServerActions["Server Actions and API Routes<br/>memories, reactions, expenses, rollcall, swim-logs"]
+        ServerActions["Server Actions and API Routes<br/>avatars, memories, reactions, expenses, rollcall, swim-logs"]
         CoreEngines["Geofence, Aqua Points and Wrapped Engines"]
         CronRunner["Daily Cron Route<br/>send-reminders"]
     end
 
     subgraph Supabase["Supabase Cloud"]
         Postgres[("PostgreSQL 15 Engine")]
-        PrivateStorage[("Private Storage Bucket<br/>squad-memories")]
+        PrivateStorage[("Supabase Storage Buckets<br/>squad-memories and swimmer-avatars")]
         RLSPolicies["Row Level Security Policies"]
         AuthModule["Supabase Auth Allowlist"]
     end
@@ -206,6 +207,8 @@ erDiagram
         text full_name
         text nickname
         text email
+        text avatar_color
+        text avatar_url
         date join_date
         text status
     }
@@ -289,7 +292,7 @@ SwimTrack/
 ├── e2e/                            # Playwright end-to-end tests (desktop & mobile viewports)
 ├── scripts/                        # Demo database seeder and screenshot automation
 ├── supabase/
-│   ├── migrations/                 # 7 ordered PostgreSQL & Storage migrations (schema, geofence, venues, memories, social/splits, roll-call/logs)
+│   ├── migrations/                 # 8 ordered PostgreSQL & Storage migrations (schema, geofence, venues, memories, social/splits, roll-call/logs, avatars)
 │   └── seed.sql                    # Fictional demonstration dataset
 ├── src/
 │   ├── actions/                    # Server Actions (attendance, auth, portal, reminders, sessions, settings, swimmers, venues)
@@ -299,17 +302,18 @@ SwimTrack/
 │   │   │   ├── cron/send-reminders/# Bearer-protected daily Vercel Cron handler
 │   │   │   ├── live-attendance/    # Real-time zero-refresh poolside arrival radar & map endpoint
 │   │   │   ├── memories/           # Private photo upload, metadata, delete & authenticated download proxy
+│   │   │   ├── swimmers/avatar/    # Profile photo crop upload, removal & avatar theme API (swimmer PIN or admin)
 │   │   │   ├── reactions/          # Toggleable emoji reactions on memories & chalkboard
 │   │   │   ├── expenses/           # After-swim LKR bill splits & payment status toggles
 │   │   │   ├── rollcall/           # Pre-swim live roll-call & ride pings
 │   │   │   └── swim-logs/          # Personal swim distance & PR logs
 │   │   ├── join/                   # Frictionless self-registration invite portal
 │   │   ├── login/                  # Single-admin authentication screen
-│   │   ├── portal/                 # PIN-locked Swimmer Pass (Radar, Memories, Splits, Roll-Call, Swim PRs, Wrapped)
+│   │   ├── portal/                 # PIN-locked Swimmer Pass (Radar, Avatar Studio, Memories, Splits, Roll-Call, Swim PRs, Wrapped)
 │   │   └── reminders/opt-out/      # Tokenized self-service email opt-out page
 │   ├── components/                 # Modular UI (analytics, attendance, calendar, memories, portal, reminders, sessions, settings, social, splits, swimmers, wrapped)
 │   ├── emails/                     # 7 responsive React Email templates
-│   ├── lib/                        # Core engines (geo-fence, checkin-challenge, squad-ranks, squad-wrapped, memories-service, social-service, expenses-service, rollcall-service, swim-logs-service, polaroid-generator, wrapped-card-generator, image-compress, data-store, supabase-db)
+│   ├── lib/                        # Core engines (geo-fence, checkin-challenge, squad-ranks, squad-wrapped, avatar-service, memories-service, social-service, expenses-service, rollcall-service, swim-logs-service, polaroid-generator, wrapped-card-generator, image-compress, data-store, supabase-db)
 │   ├── types/                      # Strict TypeScript domain models
 │   └── middleware.ts               # Route protection & security headers
 ├── .env.example                    # Complete environment configuration template
@@ -355,6 +359,7 @@ Run the SQL files in `supabase/migrations/` in chronological order via the Supab
 5. `20260105000000_squad_memories.sql` — Squad Memories tables (strict 1–3 photos/date) & private `squad-memories` storage bucket
 6. `20260106000000_tier1_social_and_splits.sql` — Persistent Chalkboard, emoji reactions, and LKR bill splits
 7. `20260107000000_tier2_rollcall_and_swim_logs.sql` — Pre-swim live roll-call & personal swim distance/PR logs
+8. `20260108000000_swimmer_avatars.sql` — Swimmer profile photo columns (`avatar_url`, `avatar_updated_at`) & `swimmer-avatars` storage bucket
 
 *(Optional)* Load fictional sample records with `supabase/seed.sql` or set `START_FRESH="true"` for a clean production roster.
 
@@ -391,7 +396,7 @@ npm run lint
 # TypeScript strict typecheck
 npm run typecheck
 
-# Vitest unit & integration test suite (101 tests across 12 suites)
+# Vitest unit & integration test suite (106 tests across 13 suites)
 npm run test
 
 # Playwright E2E browser tests (Desktop & Mobile viewports)

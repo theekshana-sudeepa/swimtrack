@@ -179,3 +179,10 @@ export const swimLogRateLimiter = new SlidingWindowRateLimiter({
   maxAttempts: 15,
   lockoutMs: 10 * 60 * 1000,
 });
+
+// Swimmer profile photo / avatar updates: Max 10 per 10 minutes per swimmer
+export const avatarUploadRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 10,
+  lockoutMs: 10 * 60 * 1000,
+});

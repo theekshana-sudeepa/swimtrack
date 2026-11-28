@@ -25,7 +25,8 @@ import {
   setupSwimmerPinAction,
   logoutSwimmerAction,
 } from "@/actions/portal-actions";
-import { cn, getInitials } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
+import { cn } from "@/lib/utils";
 import confetti from "canvas-confetti";
 import { toast } from "sonner";
 
@@ -34,6 +35,7 @@ export interface PortalSquadMember {
   full_name: string;
   nickname?: string | null;
   avatar_color?: string;
+  avatar_url?: string | null;
   hasPin: boolean;
 }
 
@@ -42,6 +44,7 @@ export interface RememberedSwimmer {
   full_name: string;
   nickname?: string | null;
   avatar_color?: string;
+  avatar_url?: string | null;
   token: string;
 }
 
@@ -311,9 +314,13 @@ export function SwimmerPortalLoginClient({
         {remembered && (
           <div className="p-4 sm:p-5 rounded-2xl border-2 border-aqua/40 bg-gradient-to-r from-aqua/10 via-card to-card shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-ocean-900 border border-aqua text-aqua font-black text-lg flex items-center justify-center shrink-0">
-                {getInitials(remembered.full_name)}
-              </div>
+              <SwimmerAvatar
+                name={remembered.full_name}
+                nickname={remembered.nickname}
+                avatarUrl={remembered.avatar_url}
+                avatarColor={remembered.avatar_color}
+                size="lg"
+              />
               <div>
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-seafoam/20 text-seafoam border border-seafoam/40">
@@ -406,9 +413,14 @@ export function SwimmerPortalLoginClient({
                   className="p-4 rounded-2xl border border-border bg-card hover:border-aqua/50 hover:bg-card/90 transition-all duration-150 text-left group flex items-center justify-between gap-3 shadow-sm hover:shadow-md active:scale-[0.98]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-ocean-900 border border-border group-hover:border-aqua/50 text-aqua flex items-center justify-center font-extrabold text-sm shrink-0 transition-colors shadow-inner">
-                      {getInitials(swimmer.full_name)}
-                    </div>
+                    <SwimmerAvatar
+                      name={swimmer.full_name}
+                      nickname={swimmer.nickname}
+                      avatarUrl={swimmer.avatar_url}
+                      avatarColor={swimmer.avatar_color}
+                      size="lg"
+                      className="group-hover:border-aqua/60"
+                    />
                     <div className="min-w-0">
                       <div className="font-extrabold text-sm text-foreground truncate group-hover:text-aqua transition-colors">
                         {displayName}
@@ -472,9 +484,13 @@ export function SwimmerPortalLoginClient({
 
             {/* Profile Header in Modal */}
             <div className="flex items-center gap-3.5 pr-8">
-              <div className="w-14 h-14 rounded-2xl bg-ocean-900 border-2 border-aqua text-aqua flex items-center justify-center font-black text-lg shadow-inner shrink-0">
-                {getInitials(activeSwimmer.full_name)}
-              </div>
+              <SwimmerAvatar
+                name={activeSwimmer.full_name}
+                nickname={activeSwimmer.nickname}
+                avatarUrl={activeSwimmer.avatar_url}
+                avatarColor={activeSwimmer.avatar_color}
+                size="xl"
+              />
               <div>
                 <h3 className="text-lg font-black text-foreground">
                   {activeSwimmer.nickname

@@ -69,6 +69,8 @@ import { SquadSplitsPanel } from "@/components/splits/squad-splits-panel";
 import { PreSwimRollCall } from "./pre-swim-rollcall";
 import { SwimLogPanel } from "./swim-log-panel";
 import { SquadWrappedModal } from "@/components/wrapped/squad-wrapped-modal";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
+import { SwimmerAvatarEditorModal } from "@/components/swimmers/swimmer-avatar-editor-modal";
 import { AttendanceRecord } from "@/types/database";
 import { toast } from "sonner";
 import { SwimTrackLogo } from "@/components/brand/logo";
@@ -144,6 +146,16 @@ export function SwimmerPortalClient({
   const [expandedFriendId, setExpandedFriendId] = React.useState<string | null>(null);
   const [celebrationImpact, setCelebrationImpact] = React.useState<CheckinImpactSummary | null>(null);
   const [highlightMyRank, setHighlightMyRank] = React.useState(false);
+  const [myAvatarUrl, setMyAvatarUrl] = React.useState<string | null>(swimmer.avatar_url || null);
+  const [myAvatarColor, setMyAvatarColor] = React.useState<string>(swimmer.avatar_color || "ocean");
+  const [showAvatarEditor, setShowAvatarEditor] = React.useState(false);
+
+  React.useEffect(() => {
+    setMyAvatarUrl(swimmer.avatar_url || null);
+  }, [swimmer.avatar_url]);
+  React.useEffect(() => {
+    setMyAvatarColor(swimmer.avatar_color || "ocean");
+  }, [swimmer.avatar_color]);
   const [rankShiftBanner, setRankShiftBanner] = React.useState<{
     direction: "up" | "down";
     headline: string;
@@ -509,16 +521,32 @@ export function SwimmerPortalClient({
         <div className="p-6 sm:p-8 rounded-3xl border border-border bg-gradient-to-br from-card via-card to-ocean-950/40 shadow-xl relative overflow-hidden space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
-              <div className="w-14 h-14 rounded-2xl bg-ocean-900 border-2 border-aqua/40 text-aqua flex items-center justify-center font-extrabold text-xl shadow-inner shrink-0">
-                {swimmer.nickname ? swimmer.nickname.slice(0, 2).toUpperCase() : swimmer.full_name.slice(0, 2).toUpperCase()}
-              </div>
+              <SwimmerAvatar
+                name={swimmer.full_name}
+                nickname={swimmer.nickname}
+                avatarUrl={myAvatarUrl}
+                avatarColor={myAvatarColor}
+                size="xl"
+                preferNicknameInitials
+                editable
+                editTitle="Change your profile photo"
+                onClick={() => setShowAvatarEditor(true)}
+              />
               <div>
                 <h1 className="text-xl sm:text-2xl font-black text-foreground">
                   {displayName}
                 </h1>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Member since {swimmer.join_date} &bull; Personal Squad Pass
-                </p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                  <span>Member since {swimmer.join_date} &bull; Personal Squad Pass</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAvatarEditor(true)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-aqua/10 hover:bg-aqua/20 text-aqua border border-aqua/30 text-[10px] font-bold transition-colors"
+                  >
+                    <Camera className="w-2.5 h-2.5" />
+                    <span>{myAvatarUrl ? "Change Photo" : "Add Photo"}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1130,6 +1158,15 @@ export function SwimmerPortalClient({
                             {isTied ? `=${pos}` : pos}
                           </div>
 
+                          <SwimmerAvatar
+                            name={friend.full_name}
+                            nickname={friend.nickname}
+                            avatarUrl={isCurrent ? myAvatarUrl : friend.avatar_url}
+                            avatarColor={isCurrent ? myAvatarColor : friend.avatar_color}
+                            size="sm"
+                            className="mt-0.5"
+                          />
+
                           {/* Name, Title, Roast & Form Dots */}
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -1499,6 +1536,24 @@ export function SwimmerPortalClient({
           </p>
         </div>
       </main>
+
+      {/* Personal Profile Photo & Avatar Editor Modal */}
+      <SwimmerAvatarEditorModal
+        isOpen={showAvatarEditor}
+        onClose={() => setShowAvatarEditor(false)}
+        swimmer={{
+          id: swimmer.id,
+          full_name: swimmer.full_name,
+          nickname: swimmer.nickname,
+          avatar_url: myAvatarUrl,
+          avatar_color: myAvatarColor,
+        }}
+        swimmerToken={token}
+        onUpdated={(updated) => {
+          setMyAvatarUrl(updated.avatar_url);
+          setMyAvatarColor(updated.avatar_color);
+        }}
+      />
 
       {/* Monthly Squad Wrapped Modal */}
       <SquadWrappedModal

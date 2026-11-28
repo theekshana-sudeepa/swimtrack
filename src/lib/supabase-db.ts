@@ -282,16 +282,32 @@ export const SupabaseDB = {
         ).catch(() => ({ data: null, error: null })),
       ]);
 
-      // 1. Swimmers
+      // 1. App Settings (hydrate first so session_geofences, saved_venues & swimmer_avatars are available)
+      if (settingsRes.data && settingsRes.data.length > 0) {
+        const settingsMap: Record<string, AppSetting> = {};
+        for (const row of settingsRes.data) {
+          settingsMap[row.key] = row as AppSetting;
+        }
+        DataStore.hydrateSettings(settingsMap);
+      }
+
+      const fallbackAvatarMap = DataStore.getSwimmerAvatarsMap();
+
+      // 2. Swimmers
       if (swimmersRes.data && swimmersRes.data.length > 0) {
         const mappedSwimmers: Swimmer[] = swimmersRes.data.map((row: Record<string, unknown>) => {
           const rawPref = row.reminder_preferences;
           const pref = Array.isArray(rawPref)
             ? (rawPref[0] as Record<string, unknown> | undefined)
             : (rawPref as Record<string, unknown> | undefined);
+          const swimmerId = row.id as string;
+          const rowAvatarUrl =
+            typeof row.avatar_url === "string" && row.avatar_url.trim()
+              ? row.avatar_url.trim()
+              : fallbackAvatarMap[swimmerId] || null;
 
           return {
-            id: row.id as string,
+            id: swimmerId,
             full_name: row.full_name as string,
             nickname: (row.nickname as string) || null,
             email: (row.email as string) || null,
@@ -300,12 +316,14 @@ export const SupabaseDB = {
             status: (row.status as "active" | "archived") || "active",
             notes: (row.notes as string) || null,
             avatar_color: (row.avatar_color as string) || "ocean",
+            avatar_url: rowAvatarUrl,
+            avatar_updated_at: (row.avatar_updated_at as string) || null,
             created_at: row.created_at as string | undefined,
             updated_at: row.updated_at as string | undefined,
             reminder_preferences: pref
               ? {
                   id: (pref.id as string) || `pref-${row.id}`,
-                  swimmer_id: row.id as string,
+                  swimmer_id: swimmerId,
                   email_reminders_enabled: pref.email_reminders_enabled !== false,
                   opt_out_token: (pref.opt_out_token as string) || null,
                   opted_out_at: (pref.opted_out_at as string) || null,
@@ -315,15 +333,6 @@ export const SupabaseDB = {
         });
 
         DataStore.hydrateSwimmers(mappedSwimmers);
-      }
-
-      // 2. App Settings (hydrate before venues & sessions so session_geofences & saved_venues are available)
-      if (settingsRes.data && settingsRes.data.length > 0) {
-        const settingsMap: Record<string, AppSetting> = {};
-        for (const row of settingsRes.data) {
-          settingsMap[row.key] = row as AppSetting;
-        }
-        DataStore.hydrateSettings(settingsMap);
       }
 
       // 2b. Saved Swimming Places (prefer dedicated pool_venues table, fallback to app_settings.saved_venues)
@@ -574,6 +583,25 @@ export const SupabaseDB = {
         updated_at: new Date().toISOString(),
       });
 
+      // 1b. Persist avatar_url if set (fault-tolerant even if avatar migration is not applied yet)
+      if (swimmer.avatar_url) {
+        try {
+          await supabase
+            .from("swimmers")
+            .update({
+              avatar_url: swimmer.avatar_url,
+              avatar_updated_at: new Date().toISOString(),
+            })
+            .eq("id", swimmer.id);
+        } catch {
+          // Optional column fallback
+        }
+        await SupabaseDB.upsertAppSetting(
+          "swimmer_avatars",
+          DataStore.getSwimmerAvatarsMap()
+        );
+      }
+
       // 2. Insert reminder preferences
       if (swimmer.reminder_preferences) {
         await supabase.from("reminder_preferences").upsert(
@@ -621,6 +649,7 @@ export const SupabaseDB = {
       phone?: string;
       notes?: string;
       avatar_color?: string;
+      avatar_url?: string | null;
       status?: "active" | "archived";
       email_reminders_enabled?: boolean;
     }
@@ -629,8 +658,9 @@ export const SupabaseDB = {
     if (!supabase) return;
 
     try {
+      const nowIso = new Date().toISOString();
       const updates: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       };
       if (data.full_name !== undefined) updates.full_name = data.full_name;
       if (data.nickname !== undefined) updates.nickname = data.nickname || null;
@@ -642,12 +672,31 @@ export const SupabaseDB = {
 
       await supabase.from("swimmers").update(updates).eq("id", id);
 
+      if (data.avatar_url !== undefined) {
+        try {
+          await supabase
+            .from("swimmers")
+            .update({
+              avatar_url: data.avatar_url || null,
+              avatar_updated_at: nowIso,
+              updated_at: nowIso,
+            })
+            .eq("id", id);
+        } catch {
+          // Optional column fallback when 20260108000000_swimmer_avatars.sql hasn't been executed yet
+        }
+        await SupabaseDB.upsertAppSetting(
+          "swimmer_avatars",
+          DataStore.getSwimmerAvatarsMap()
+        );
+      }
+
       if (data.email_reminders_enabled !== undefined) {
         await supabase
           .from("reminder_preferences")
           .update({
             email_reminders_enabled: data.email_reminders_enabled,
-            updated_at: new Date().toISOString(),
+            updated_at: nowIso,
           })
           .eq("swimmer_id", id);
       }

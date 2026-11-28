@@ -150,6 +150,11 @@ function getInitialStore(forceDemo = false): StoreState {
         value: {},
         updated_at: new Date().toISOString(),
       },
+      swimmer_avatars: {
+        key: "swimmer_avatars",
+        value: {},
+        updated_at: new Date().toISOString(),
+      },
     },
   };
 }
@@ -726,6 +731,33 @@ export const DataStore = {
     return list.find((s) => s.id === id) || null;
   },
 
+  getSwimmerAvatarsMap(): Record<string, string> {
+    const raw = store.settings["swimmer_avatars"]?.value;
+    if (!raw || typeof raw !== "object") return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === "string" && v.trim()) {
+        out[k] = v.trim();
+      }
+    }
+    return out;
+  },
+
+  syncSwimmerAvatarSetting(swimmerId: string, avatarUrl: string | null | undefined): void {
+    if (avatarUrl === undefined) return;
+    const current = this.getSwimmerAvatarsMap();
+    if (avatarUrl && avatarUrl.trim()) {
+      current[swimmerId] = avatarUrl.trim();
+    } else {
+      delete current[swimmerId];
+    }
+    store.settings["swimmer_avatars"] = {
+      key: "swimmer_avatars",
+      value: current,
+      updated_at: new Date().toISOString(),
+    };
+  },
+
   createSwimmer(data: {
     full_name: string;
     nickname?: string;
@@ -733,20 +765,28 @@ export const DataStore = {
     phone?: string;
     notes?: string;
     avatar_color?: string;
+    avatar_url?: string | null;
     email_reminders_enabled?: boolean;
   }): Swimmer {
     const newId = crypto.randomUUID();
     const prefId = crypto.randomUUID();
+    const cleanAvatarUrl =
+      typeof data.avatar_url === "string" && data.avatar_url.trim()
+        ? data.avatar_url.trim()
+        : null;
+    const nowIso = new Date().toISOString();
     const newSwimmer: Swimmer = {
       id: newId,
       full_name: data.full_name,
       nickname: data.nickname || null,
       email: data.email || null,
       phone: data.phone || null,
-      join_date: new Date().toISOString().split("T")[0],
+      join_date: nowIso.split("T")[0],
       status: "active",
       notes: data.notes || null,
       avatar_color: data.avatar_color || "ocean",
+      avatar_url: cleanAvatarUrl,
+      avatar_updated_at: cleanAvatarUrl ? nowIso : null,
       reminder_preferences: {
         id: prefId,
         swimmer_id: newId,
@@ -756,6 +796,9 @@ export const DataStore = {
     };
 
     store.swimmers.push(newSwimmer);
+    if (cleanAvatarUrl) {
+      this.syncSwimmerAvatarSetting(newId, cleanAvatarUrl);
+    }
 
     // Auto enroll in active upcoming sessions
     const upcoming = store.sessions.filter((s) => s.status === "scheduled");
@@ -779,10 +822,21 @@ export const DataStore = {
     if (index === -1) return null;
 
     const current = store.swimmers[index];
+    const nowIso = new Date().toISOString();
+    const nextAvatarUrl =
+      data.avatar_url !== undefined
+        ? typeof data.avatar_url === "string" && data.avatar_url.trim()
+          ? data.avatar_url.trim()
+          : null
+        : current.avatar_url ?? null;
+
     const updated: Swimmer = {
       ...current,
       ...data,
-      updated_at: new Date().toISOString(),
+      avatar_url: nextAvatarUrl,
+      avatar_updated_at:
+        data.avatar_url !== undefined ? nowIso : current.avatar_updated_at ?? null,
+      updated_at: nowIso,
     };
 
     if (data.email_reminders_enabled !== undefined && updated.reminder_preferences) {
@@ -790,6 +844,9 @@ export const DataStore = {
     }
 
     store.swimmers[index] = updated;
+    if (data.avatar_url !== undefined) {
+      this.syncSwimmerAvatarSetting(id, nextAvatarUrl);
+    }
     return this.getSwimmerById(id);
   },
 
@@ -1432,6 +1489,7 @@ export const DataStore = {
     swimmerName: string;
     nickname?: string | null;
     avatarColor?: string | null;
+    avatarUrl?: string | null;
     sessionTitle: string;
     sessionDate: string;
     sessionStartTime: string;
@@ -1468,6 +1526,7 @@ export const DataStore = {
         swimmerName: swimmer.full_name,
         nickname: swimmer.nickname,
         avatarColor: swimmer.avatar_color,
+        avatarUrl: swimmer.avatar_url || null,
         sessionTitle: session.title,
         sessionDate: session.date,
         sessionStartTime: session.start_time,

@@ -19,7 +19,8 @@ import { DataStore } from "@/lib/data-store";
 import { rankSquadLeaderboard } from "@/lib/squad-ranks";
 import { getTodayColomboDate } from "@/lib/memory-lock";
 import { LiveAttendanceRadarPanel } from "@/components/dashboard/live-attendance-radar-panel";
-import { formatTime, getInitials, cn } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
+import { formatTime, cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -460,9 +461,14 @@ export default async function DashboardPage() {
                     className="p-3 rounded-xl border border-amber-400/20 bg-amber-400/5 flex items-center justify-between gap-3 hover:border-amber-400/40 transition-colors"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-full bg-ocean-900 text-amber-400 border border-amber-400/30 flex items-center justify-center font-bold text-xs shrink-0">
-                        {getInitials(late.swimmerName)}
-                      </div>
+                      <SwimmerAvatar
+                        name={late.swimmerName}
+                        nickname={late.nickname}
+                        avatarUrl={late.avatarUrl}
+                        avatarColor={late.avatarColor}
+                        size="sm"
+                        shape="circle"
+                      />
                       <div className="truncate">
                         <div className="flex items-center gap-1.5">
                           <h4 className="text-xs font-bold text-foreground truncate">

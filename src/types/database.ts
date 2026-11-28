@@ -9,6 +9,17 @@ export type SessionStatus = "scheduled" | "completed" | "cancelled";
 
 export type SwimmerStatus = "active" | "archived";
 
+export const AVATAR_COLORS = [
+  "ocean",
+  "aqua",
+  "seafoam",
+  "coral",
+  "amber",
+  "violet",
+] as const;
+
+export type AvatarColor = (typeof AVATAR_COLORS)[number];
+
 export interface Swimmer {
   id: string;
   full_name: string;
@@ -19,6 +30,8 @@ export interface Swimmer {
   status: SwimmerStatus;
   notes?: string | null;
   avatar_color?: string | null;
+  avatar_url?: string | null;
+  avatar_updated_at?: string | null;
   created_at?: string;
   updated_at?: string;
   // joined properties

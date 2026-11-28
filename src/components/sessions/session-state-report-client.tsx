@@ -41,7 +41,8 @@ import {
 } from "@/actions/session-actions";
 import { generateSessionStateReport, SessionStateReport } from "@/lib/session-reports";
 import { getSessionVenueCoordinates } from "@/lib/geo-fence";
-import { formatTime, getInitials, cn } from "@/lib/utils";
+import { formatTime, cn } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { toast } from "sonner";
 
 const MapLocationPickerModal = dynamic(
@@ -541,9 +542,13 @@ export function SessionStateReportClient({
                   {report.breakdown.present.swimmers.map((item) => (
                     <div key={item.swimmerId} className="py-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-ocean-900 border border-seafoam/30 text-seafoam flex items-center justify-center font-bold text-[10px]">
-                          {getInitials(item.fullName)}
-                        </div>
+                        <SwimmerAvatar
+                          name={item.fullName}
+                          nickname={item.nickname}
+                          avatarUrl={item.avatarUrl}
+                          avatarColor={item.avatarColor}
+                          size="sm"
+                        />
                         <div>
                           <div className="text-xs font-bold text-foreground">
                             {item.fullName}
@@ -597,9 +602,13 @@ export function SessionStateReportClient({
                   {report.breakdown.late.swimmers.map((item) => (
                     <div key={item.swimmerId} className="py-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-ocean-900 border border-amber-400/30 text-amber-400 flex items-center justify-center font-bold text-[10px]">
-                          {getInitials(item.fullName)}
-                        </div>
+                        <SwimmerAvatar
+                          name={item.fullName}
+                          nickname={item.nickname}
+                          avatarUrl={item.avatarUrl}
+                          avatarColor={item.avatarColor}
+                          size="sm"
+                        />
                         <div>
                           <div className="text-xs font-bold text-foreground">
                             {item.fullName}
@@ -659,9 +668,13 @@ export function SessionStateReportClient({
                   {report.breakdown.excused.swimmers.map((item) => (
                     <div key={item.swimmerId} className="py-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-ocean-900 border border-sky-400/30 text-sky-400 flex items-center justify-center font-bold text-[10px]">
-                          {getInitials(item.fullName)}
-                        </div>
+                        <SwimmerAvatar
+                          name={item.fullName}
+                          nickname={item.nickname}
+                          avatarUrl={item.avatarUrl}
+                          avatarColor={item.avatarColor}
+                          size="sm"
+                        />
                         <div>
                           <div className="text-xs font-bold text-foreground">
                             {item.fullName}
@@ -710,9 +723,13 @@ export function SessionStateReportClient({
                   {report.breakdown.absent.swimmers.map((item) => (
                     <div key={item.swimmerId} className="py-2 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-ocean-900 border border-coral/30 text-coral flex items-center justify-center font-bold text-[10px]">
-                          {getInitials(item.fullName)}
-                        </div>
+                        <SwimmerAvatar
+                          name={item.fullName}
+                          nickname={item.nickname}
+                          avatarUrl={item.avatarUrl}
+                          avatarColor={item.avatarColor}
+                          size="sm"
+                        />
                         <div>
                           <div className="text-xs font-bold text-foreground">
                             {item.fullName}
@@ -791,9 +808,13 @@ export function SessionStateReportClient({
                   className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-secondary/10 px-2 rounded-xl transition-colors"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-ocean-900 border border-aqua/30 text-aqua flex items-center justify-center font-bold text-xs shrink-0">
-                      {swimmer ? getInitials(swimmer.full_name) : "??"}
-                    </div>
+                    <SwimmerAvatar
+                      name={swimmer?.full_name || "Swimmer"}
+                      nickname={swimmer?.nickname}
+                      avatarUrl={swimmer?.avatar_url}
+                      avatarColor={swimmer?.avatar_color}
+                      size="md"
+                    />
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-xs text-foreground">

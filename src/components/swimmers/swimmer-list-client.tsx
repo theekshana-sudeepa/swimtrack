@@ -19,8 +19,10 @@ import {
   Share2,
   Copy,
   CheckCheck,
+  Camera,
+  Trash2,
 } from "lucide-react";
-import { Swimmer } from "@/types/database";
+import { AVATAR_COLORS, type AvatarColor, type Swimmer } from "@/types/database";
 import { getSwimmerSquadRank } from "@/lib/squad-ranks";
 import {
   createSwimmerAction,
@@ -29,7 +31,13 @@ import {
   restoreSwimmerAction,
 } from "@/actions/swimmer-actions";
 import { sendAllSwimmersPassSetupEmailAction } from "@/actions/reminder-actions";
-import { getInitials, cn } from "@/lib/utils";
+import {
+  SwimmerAvatar,
+  AVATAR_COLOR_THEMES,
+} from "@/components/swimmers/swimmer-avatar";
+import { SwimmerAvatarEditorModal } from "@/components/swimmers/swimmer-avatar-editor-modal";
+import { cropAndCompressAvatarPhoto } from "@/lib/image-compress";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimmer[] }) {
@@ -43,7 +51,51 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
   const [copiedLink, setCopiedLink] = React.useState(false);
   const [copiedMsg, setCopiedMsg] = React.useState(false);
   const [editingSwimmer, setEditingSwimmer] = React.useState<Swimmer | null>(null);
+  const [photoEditingSwimmer, setPhotoEditingSwimmer] = React.useState<Swimmer | null>(null);
   const [isSendingPassGuideAll, setIsSendingPassGuideAll] = React.useState(false);
+
+  // Inline Photo & Color State for Add / Edit Swimmer Modals
+  const [formAvatarColor, setFormAvatarColor] = React.useState<AvatarColor>("ocean");
+  const [formAvatarFile, setFormAvatarFile] = React.useState<File | null>(null);
+  const [formAvatarPreview, setFormAvatarPreview] = React.useState<string | null>(null);
+  const [formRemoveAvatar, setFormRemoveAvatar] = React.useState(false);
+  const [formNamePreview, setFormNamePreview] = React.useState("");
+
+  function resetFormAvatarState(swimmer?: Swimmer | null) {
+    if (formAvatarPreview && formAvatarPreview.startsWith("blob:")) {
+      URL.revokeObjectURL(formAvatarPreview);
+    }
+    const color =
+      swimmer?.avatar_color &&
+      (AVATAR_COLORS as readonly string[]).includes(swimmer.avatar_color)
+        ? (swimmer.avatar_color as AvatarColor)
+        : "ocean";
+    setFormAvatarColor(color);
+    setFormAvatarFile(null);
+    setFormAvatarPreview(swimmer?.avatar_url || null);
+    setFormRemoveAvatar(false);
+    setFormNamePreview(swimmer?.full_name || "");
+  }
+
+  async function handleFormPhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const cropped = await cropAndCompressAvatarPhoto(file, {
+        zoom: 1.1,
+        size: 320,
+      });
+      setFormAvatarFile(cropped.file);
+      setFormAvatarPreview((prev) => {
+        if (prev && prev.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return cropped.previewUrl;
+      });
+      setFormRemoveAvatar(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not process photo.");
+    }
+  }
 
   async function handleEmailPassGuideToAll() {
     if (
@@ -114,12 +166,20 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
   async function handleAddSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
+    formData.set("avatar_color", formAvatarColor);
+    if (formAvatarFile) {
+      formData.set("avatar_file", formAvatarFile);
+    }
     const res = await createSwimmerAction(formData);
     if (res.error) {
       toast.error(res.error);
     } else {
+      if (res.swimmer) {
+        setSwimmers((prev) => [res.swimmer!, ...prev]);
+      }
       toast.success("Swimmer enrolled successfully!");
       setShowAddModal(false);
+      resetFormAvatarState(null);
     }
   }
 
@@ -128,12 +188,24 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
     e.preventDefault();
     if (!editingSwimmer) return;
     const formData = new FormData(e.currentTarget);
+    formData.set("avatar_color", formAvatarColor);
+    if (formAvatarFile) {
+      formData.set("avatar_file", formAvatarFile);
+    } else if (formRemoveAvatar) {
+      formData.set("remove_avatar", "true");
+    }
     const res = await updateSwimmerAction(editingSwimmer.id, formData);
     if (res.error) {
       toast.error(res.error);
     } else {
+      if (res.swimmer) {
+        setSwimmers((prev) =>
+          prev.map((s) => (s.id === res.swimmer!.id ? { ...s, ...res.swimmer! } : s))
+        );
+      }
       toast.success("Swimmer profile updated!");
       setEditingSwimmer(null);
+      resetFormAvatarState(null);
     }
   }
 
@@ -196,7 +268,10 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={() => {
+              resetFormAvatarState(null);
+              setShowAddModal(true);
+            }}
             className="px-4 py-2 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 text-xs font-bold flex items-center gap-1.5 transition-all shadow-md active:scale-95"
           >
             <UserPlus className="w-4 h-4" />
@@ -280,9 +355,16 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
                   {/* Top Swimmer Card Row */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-ocean-900 border border-aqua/30 text-aqua flex items-center justify-center font-extrabold text-base shadow-sm shrink-0">
-                        {getInitials(swimmer.full_name)}
-                      </div>
+                      <SwimmerAvatar
+                        name={swimmer.full_name}
+                        nickname={swimmer.nickname}
+                        avatarUrl={swimmer.avatar_url}
+                        avatarColor={swimmer.avatar_color}
+                        size="lg"
+                        editable
+                        editTitle={`Update ${swimmer.full_name}'s profile photo`}
+                        onClick={() => setPhotoEditingSwimmer(swimmer)}
+                      />
                       <div>
                         <Link
                           href={`/swimmers/${swimmer.id}`}
@@ -398,7 +480,19 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => setEditingSwimmer(swimmer)}
+                      onClick={() => setPhotoEditingSwimmer(swimmer)}
+                      title="Change profile photo"
+                      className="p-1.5 rounded-lg text-muted-foreground hover:text-aqua hover:bg-aqua/10"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        resetFormAvatarState(swimmer);
+                        setEditingSwimmer(swimmer);
+                      }}
                       title="Edit swimmer"
                       className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary"
                     >
@@ -456,6 +550,67 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
             </div>
 
             <form onSubmit={handleAddSubmit} className="space-y-3.5 text-xs">
+              {/* Profile Photo & Color Theme Picker */}
+              <div className="p-3 rounded-2xl border border-border/80 bg-secondary/25 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <SwimmerAvatar
+                    name={formNamePreview || "New Swimmer"}
+                    avatarUrl={formAvatarPreview}
+                    avatarColor={formAvatarColor}
+                    size="lg"
+                  />
+                  <div className="space-y-1">
+                    <div className="font-bold text-foreground">Profile Photo &amp; Theme</div>
+                    <div className="flex items-center gap-1.5">
+                      <label className="px-2.5 py-1 rounded-lg bg-aqua/15 hover:bg-aqua/25 border border-aqua/35 text-aqua font-bold text-[11px] cursor-pointer inline-flex items-center gap-1 transition-colors">
+                        <Camera className="w-3 h-3" />
+                        <span>{formAvatarPreview ? "Change" : "Upload Photo"}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleFormPhotoSelect}
+                          className="hidden"
+                        />
+                      </label>
+                      {formAvatarPreview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (formAvatarPreview.startsWith("blob:")) {
+                              URL.revokeObjectURL(formAvatarPreview);
+                            }
+                            setFormAvatarFile(null);
+                            setFormAvatarPreview(null);
+                          }}
+                          className="p-1 rounded-lg text-coral hover:bg-coral/10"
+                          title="Remove photo"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {AVATAR_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setFormAvatarColor(c)}
+                      title={AVATAR_COLOR_THEMES[c].label}
+                      className={cn(
+                        "w-5 h-5 rounded-full transition-transform",
+                        AVATAR_COLOR_THEMES[c].swatch,
+                        formAvatarColor === c
+                          ? "ring-2 ring-white scale-110"
+                          : "opacity-60 hover:opacity-100"
+                      )}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="block font-semibold text-foreground mb-1">
                   Full Name *
@@ -463,6 +618,7 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
                 <input
                   name="full_name"
                   required
+                  onChange={(e) => setFormNamePreview(e.target.value)}
                   placeholder="e.g. Kasun Perera"
                   className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
                 />
@@ -563,6 +719,70 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
             </div>
 
             <form onSubmit={handleEditSubmit} className="space-y-3.5 text-xs">
+              {/* Profile Photo & Color Theme Picker */}
+              <div className="p-3 rounded-2xl border border-border/80 bg-secondary/25 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <SwimmerAvatar
+                    name={formNamePreview || editingSwimmer.full_name}
+                    nickname={editingSwimmer.nickname}
+                    avatarUrl={formAvatarPreview}
+                    avatarColor={formAvatarColor}
+                    size="lg"
+                  />
+                  <div className="space-y-1">
+                    <div className="font-bold text-foreground">Profile Photo &amp; Theme</div>
+                    <div className="flex items-center gap-1.5">
+                      <label className="px-2.5 py-1 rounded-lg bg-aqua/15 hover:bg-aqua/25 border border-aqua/35 text-aqua font-bold text-[11px] cursor-pointer inline-flex items-center gap-1 transition-colors">
+                        <Camera className="w-3 h-3" />
+                        <span>{formAvatarPreview ? "Change" : "Upload Photo"}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleFormPhotoSelect}
+                          className="hidden"
+                        />
+                      </label>
+                      {formAvatarPreview && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (formAvatarPreview.startsWith("blob:")) {
+                              URL.revokeObjectURL(formAvatarPreview);
+                            }
+                            setFormAvatarFile(null);
+                            setFormAvatarPreview(null);
+                            setFormRemoveAvatar(true);
+                          }}
+                          className="px-2 py-1 rounded-lg bg-coral/10 text-coral hover:bg-coral/20 font-bold text-[10px] inline-flex items-center gap-1"
+                          title="Remove custom photo"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  {AVATAR_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setFormAvatarColor(c)}
+                      title={AVATAR_COLOR_THEMES[c].label}
+                      className={cn(
+                        "w-5 h-5 rounded-full transition-transform",
+                        AVATAR_COLOR_THEMES[c].swatch,
+                        formAvatarColor === c
+                          ? "ring-2 ring-white scale-110"
+                          : "opacity-60 hover:opacity-100"
+                      )}
+                    />
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="block font-semibold text-foreground mb-1">
                   Full Name *
@@ -571,6 +791,7 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
                   name="full_name"
                   required
                   defaultValue={editingSwimmer.full_name}
+                  onChange={(e) => setFormNamePreview(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
                 />
               </div>
@@ -649,6 +870,27 @@ export function SwimmerListClient({ initialSwimmers }: { initialSwimmers: Swimme
           </div>
         </div>
       )}
+
+      {/* Interactive Profile Photo & Avatar Studio Modal (Admin) */}
+      <SwimmerAvatarEditorModal
+        isOpen={Boolean(photoEditingSwimmer)}
+        onClose={() => setPhotoEditingSwimmer(null)}
+        swimmer={photoEditingSwimmer}
+        isAdmin
+        onUpdated={(updated) => {
+          setSwimmers((prev) =>
+            prev.map((s) =>
+              s.id === updated.id
+                ? {
+                    ...s,
+                    avatar_url: updated.avatar_url,
+                    avatar_color: updated.avatar_color,
+                  }
+                : s
+            )
+          );
+        }}
+      />
 
       {/* Share Join Link Modal */}
       {showInviteModal && (

@@ -22,8 +22,9 @@ import {
   calculateSwimmerPoints,
   buildPointsLedger,
 } from "@/lib/squad-ranks";
-import { getInitials, formatTime, cn } from "@/lib/utils";
+import { formatTime, cn } from "@/lib/utils";
 import { SwimmerPinAdminControl } from "@/components/swimmers/swimmer-pin-admin-control";
+import { SwimmerProfileAvatarHeader } from "@/components/swimmers/swimmer-profile-avatar-header";
 
 export const dynamic = "force-dynamic";
 
@@ -69,9 +70,13 @@ export default async function SwimmerProfilePage({
       {/* Profile Header Card */}
       <div className="p-6 sm:p-8 rounded-3xl border border-border bg-card shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-5">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-ocean-900 border-2 border-aqua/40 text-aqua flex items-center justify-center font-extrabold text-2xl shadow-lg shrink-0">
-            {getInitials(swimmer.full_name)}
-          </div>
+          <SwimmerProfileAvatarHeader
+            swimmerId={swimmer.id}
+            fullName={swimmer.full_name}
+            nickname={swimmer.nickname}
+            initialAvatarUrl={swimmer.avatar_url}
+            initialAvatarColor={swimmer.avatar_color}
+          />
           <div>
             <div className="flex items-center gap-3">
               <h1 className="text-2xl sm:text-3xl font-extrabold text-foreground">

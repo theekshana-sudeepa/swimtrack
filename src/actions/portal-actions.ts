@@ -571,6 +571,7 @@ export async function getPortalSquadListAction() {
     full_name: s.full_name,
     nickname: s.nickname || null,
     avatar_color: s.avatar_color || "ocean",
+    avatar_url: s.avatar_url || null,
     hasPin: DataStore.hasSwimmerPin(s.id),
   }));
 }
@@ -597,6 +598,7 @@ export async function getRememberedSwimmerAction() {
         full_name: swimmer.full_name,
         nickname: swimmer.nickname || null,
         avatar_color: swimmer.avatar_color || "ocean",
+        avatar_url: swimmer.avatar_url || null,
         token,
       },
     };

@@ -140,3 +140,102 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+export interface AvatarCropOptions {
+  /** Zoom factor from 1.0 to 3.0 */
+  zoom?: number;
+  /** Normalized horizontal pan offset (-1.0 to 1.0) */
+  offsetX?: number;
+  /** Normalized vertical pan offset (-1.0 to 1.0) */
+  offsetY?: number;
+  /** Output square dimension in px (default 320) */
+  size?: number;
+}
+
+/**
+ * Crops and compresses a profile avatar image in the browser to a crisp square (320x320 WebP/JPEG).
+ * Keeps file sizes around ~15–35 KB for instant loading across leaderboards, radar maps, and passes.
+ */
+export async function cropAndCompressAvatarPhoto(
+  inputFile: File,
+  crop: AvatarCropOptions = {}
+): Promise<CompressedPhotoResult> {
+  if (
+    !inputFile.type.startsWith("image/") &&
+    !/\.(jpe?g|png|webp|heic|heif)$/i.test(inputFile.name)
+  ) {
+    throw new Error("Please select an image file (JPG, PNG, or WebP).");
+  }
+
+  const targetSize = Math.max(128, Math.min(640, crop.size || 320));
+  const zoom = Math.max(1, Math.min(3, Number(crop.zoom) || 1));
+  const offsetX = Math.max(-1, Math.min(1, Number(crop.offsetX) || 0));
+  const offsetY = Math.max(-1, Math.min(1, Number(crop.offsetY) || 0));
+
+  const loaded = await loadImageFromFile(inputFile);
+  try {
+    const minSide = Math.min(loaded.width, loaded.height);
+    const cropSide = Math.max(1, minSide / zoom);
+
+    // Maximum pan range from center in source pixels
+    const maxPanX = Math.max(0, (loaded.width - cropSide) / 2);
+    const maxPanY = Math.max(0, (loaded.height - cropSide) / 2);
+
+    const centerX = loaded.width / 2 - offsetX * maxPanX;
+    const centerY = loaded.height / 2 - offsetY * maxPanY;
+
+    const sx = Math.max(0, Math.min(loaded.width - cropSide, centerX - cropSide / 2));
+    const sy = Math.max(0, Math.min(loaded.height - cropSide, centerY - cropSide / 2));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetSize;
+    canvas.height = targetSize;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Browser canvas is unavailable for avatar optimization.");
+    }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(
+      loaded.source,
+      sx,
+      sy,
+      cropSide,
+      cropSide,
+      0,
+      0,
+      targetSize,
+      targetSize
+    );
+
+    let blob = await canvasToBlob(canvas, "image/webp", 0.85);
+    let outputMime: "image/webp" | "image/jpeg" = "image/webp";
+    if (!blob || blob.type !== "image/webp") {
+      blob = await canvasToBlob(canvas, "image/jpeg", 0.85);
+      outputMime = "image/jpeg";
+    }
+
+    if (!blob) {
+      throw new Error("Could not process this image. Please try another photo.");
+    }
+
+    const ext = outputMime === "image/webp" ? "webp" : "jpg";
+    const compressedFile = new File([blob], `avatar.${ext}`, {
+      type: outputMime,
+      lastModified: Date.now(),
+    });
+    const previewUrl = URL.createObjectURL(compressedFile);
+
+    return {
+      file: compressedFile,
+      previewUrl,
+      width: targetSize,
+      height: targetSize,
+      originalSize: inputFile.size,
+      compressedSize: compressedFile.size,
+    };
+  } finally {
+    loaded.cleanup();
+  }
+}

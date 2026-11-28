@@ -38,6 +38,7 @@ import {
 import { parseLateInfo } from "@/lib/attendance-calculator";
 import { updateAttendanceStatusAction } from "@/actions/attendance-actions";
 import { cn, formatTime, getInitials } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import type {
@@ -635,6 +636,9 @@ export function LiveAttendanceRadarPanel({
           ? "linear-gradient(135deg, #F59E0B, #D97706)"
           : "linear-gradient(135deg, #22C7D8, #5BE6CD)";
         const textColor = "#071B2B";
+        const safeAvatarUrl = rec.swimmer?.avatar_url
+          ? rec.swimmer.avatar_url.replace(/"/g, "&quot;")
+          : null;
 
         const icon = L.divIcon({
           className: "live-swimmer-arrival-pin !bg-transparent !border-0",
@@ -646,7 +650,11 @@ export function LiveAttendanceRadarPanel({
                   : ""
               }
               <div style="position: relative; width: 34px; height: 34px; border-radius: 9999px; background: ${bgGradient}; border: 2.5px solid #071B2B; box-shadow: 0 4px 12px rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; color: ${textColor}; font-family: system-ui, sans-serif;">
-                ${initials}
+                ${
+                  safeAvatarUrl
+                    ? `<img src="${safeAvatarUrl}" alt="" style="width: 100%; height: 100%; object-fit: cover; border-radius: 9999px;" />`
+                    : initials
+                }
                 <span style="position: absolute; -top: 5px; -right: 6px; top: -5px; right: -6px; background: #071B2B; color: ${ringColor}; border: 1.5px solid ${ringColor}; border-radius: 9999px; padding: 0 4px; font-size: 9px; font-weight: 900; line-height: 13px;">
                   #${arrivalOrder}
                 </span>
@@ -1388,9 +1396,13 @@ export function LiveAttendanceRadarPanel({
                         className="p-2.5 rounded-2xl border border-border/70 bg-secondary/20 flex items-center justify-between gap-2"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-8 h-8 rounded-xl bg-ocean-900 border border-border text-muted-foreground font-bold text-xs flex items-center justify-center shrink-0">
-                            {getInitials(name)}
-                          </div>
+                          <SwimmerAvatar
+                            name={name}
+                            nickname={swimmer?.nickname}
+                            avatarUrl={swimmer?.avatar_url}
+                            avatarColor={swimmer?.avatar_color}
+                            size="sm"
+                          />
                           <div className="min-w-0">
                             <div className="text-xs font-bold text-foreground truncate">
                               {name}
