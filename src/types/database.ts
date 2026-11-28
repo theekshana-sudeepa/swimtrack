@@ -328,4 +328,84 @@ export interface SwimLog {
   created_at: string;
 }
 
+export type SquadFundModelId =
+  | "flat_weekly"
+  | "polla_jar_plus"
+  | "all_models_combined";
+
+export interface SquadFundRules {
+  model: SquadFundModelId;
+  currency: string;
+  weekly_base_amount: number; // default 100
+  late_tax_amount: number; // default 50
+  polla_tax_amount: number; // default 100
+  enable_prepaid_wallet: boolean;
+  enable_streak_discount: boolean;
+  streak_discount_threshold: number; // default 5
+}
+
+export interface SquadFundTarget {
+  id: string;
+  name: string;
+  target_amount: number;
+  emoji: string;
+  notes?: string | null;
+  is_redeemed: boolean;
+  redeemed_at?: string | null;
+  redeemed_amount?: number | null;
+  redeemed_by?: string | null;
+  voter_swimmer_ids: string[];
+  created_at: string;
+}
+
+export type SquadFundPenaltyReason =
+  | "none"
+  | "late_tax"
+  | "polla_tax"
+  | "streak_waiver";
+
+export interface SquadFundContribution {
+  id: string;
+  week_date: string; // YYYY-MM-DD
+  swimmer_id: string;
+  swimmer_name: string;
+  attendance_status?: AttendanceStatus;
+  base_amount: number;
+  penalty_amount: number;
+  penalty_reason: SquadFundPenaltyReason;
+  total_amount: number;
+  is_paid: boolean;
+  paid_via?: "cash_transfer" | "prepaid_wallet" | "streak_waiver" | null;
+  paid_at?: string | null;
+  marked_by?: string | null;
+}
+
+export interface SquadFundPrepaidWallet {
+  swimmer_id: string;
+  swimmer_name: string;
+  balance: number;
+  total_topped_up: number;
+  updated_at: string;
+}
+
+export interface SquadFundActivityLog {
+  id: string;
+  type: "weekly_paid" | "prepaid_topup" | "target_achieved" | "target_redeemed" | "custom_boost";
+  title: string;
+  amount: number;
+  swimmer_id?: string | null;
+  swimmer_name?: string | null;
+  created_at: string;
+}
+
+export interface SquadFundVaultState {
+  rules: SquadFundRules;
+  targets: SquadFundTarget[];
+  contributions: SquadFundContribution[];
+  wallets: Record<string, SquadFundPrepaidWallet>;
+  activities: SquadFundActivityLog[];
+  updated_at: string;
+}
+
+
 

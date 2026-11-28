@@ -41,6 +41,7 @@ import {
   SquadMessage,
   SquadMemory,
   SquadExpense,
+  SquadFundVaultState,
   SessionRollCall,
   SwimLog,
   PoolVenue,
@@ -66,6 +67,7 @@ import { CheckInCelebrationModal } from "./checkin-celebration-modal";
 import { SquadMemoriesViewer } from "@/components/memories/squad-memories-viewer";
 import { ReactionBar } from "@/components/social/reaction-bar";
 import { SquadSplitsPanel } from "@/components/splits/squad-splits-panel";
+import { SquadFundVaultPanel } from "@/components/splits/squad-fund-vault-panel";
 import { PreSwimRollCall } from "./pre-swim-rollcall";
 import { SwimLogPanel } from "./swim-log-panel";
 import { SquadWrappedModal } from "@/components/wrapped/squad-wrapped-modal";
@@ -94,6 +96,7 @@ interface SwimmerPortalClientProps {
   initialMessages: SquadMessage[];
   initialMemories?: SquadMemory[];
   initialExpenses?: SquadExpense[];
+  initialFundVault?: SquadFundVaultState;
   initialRollCalls?: SessionRollCall[];
   initialSwimLogs?: SwimLog[];
   allAttendance?: AttendanceRecord[];
@@ -116,6 +119,7 @@ export function SwimmerPortalClient({
   initialMessages,
   initialMemories = [],
   initialExpenses = [],
+  initialFundVault,
   initialRollCalls = [],
   initialSwimLogs = [],
   allAttendance = [],
@@ -984,6 +988,19 @@ export function SwimmerPortalClient({
             )}
           </div>
         </div>
+
+        {/* Weekly 100 Squad Fund & Target Vault (All 3 Models + Custom Targets) */}
+        {initialFundVault && (
+          <SquadFundVaultPanel
+            initialVault={initialFundVault}
+            swimmers={squadFriends}
+            sessions={sessions}
+            allAttendance={allAttendance}
+            currentSwimmer={swimmer}
+            swimmerToken={token}
+            onSelectSwimmer={(id) => setSelectedProfileSwimmerId(id)}
+          />
+        )}
 
         {/* After-Swim Bill & Pool Ticket Splits (Squad Kitty) */}
         <SquadSplitsPanel

@@ -8,6 +8,18 @@ import {
 } from "./expenses-service";
 import { toggleSquadReaction } from "./social-service";
 import { addPhotosToMemoryDate, type MemoryActor } from "./memories-service";
+import {
+  getSquadFundVault,
+  updateSquadFundRules,
+  addSquadFundTarget,
+  topUpSwimmerPrepaidWallet,
+  recordWeeklyContribution,
+  redeemSquadFundTarget,
+} from "./squad-fund-service";
+import {
+  computeSwimmerWeeklyDue,
+  evaluateSquadFundVault,
+} from "./squad-fund-math";
 
 const FAKE_JPEG = Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01,
@@ -155,5 +167,118 @@ describe("Tier 1 — Social Reactions, Auto-Attendees & Bill Splits", () => {
 
     const hydrated = DataStore.getMemoryById(mem.memory.id);
     expect(hydrated?.attendees && hydrated.attendees.length).toBeGreaterThan(0);
+  });
+
+  it("supports all 3 Squad Fund models (Flat 100, Polla Jar, Prepaid Pass) and detects when custom Name + Price targets are achieved", async () => {
+    // 1. Model A (Flat 100) vs Model B/C (100 + Late/Polla Jar)
+    const flatDue = computeSwimmerWeeklyDue({
+      rules: {
+        model: "flat_weekly",
+        currency: "LKR",
+        weekly_base_amount: 100,
+        late_tax_amount: 50,
+        polla_tax_amount: 100,
+        enable_prepaid_wallet: true,
+        enable_streak_discount: false,
+        streak_discount_threshold: 5,
+      },
+      attendanceStatus: "absent",
+    });
+    expect(flatDue.totalAmount).toBe(100);
+    expect(flatDue.penaltyAmount).toBe(0);
+
+    const pollaDue = computeSwimmerWeeklyDue({
+      rules: {
+        model: "all_models_combined",
+        currency: "LKR",
+        weekly_base_amount: 100,
+        late_tax_amount: 50,
+        polla_tax_amount: 100,
+        enable_prepaid_wallet: true,
+        enable_streak_discount: false,
+        streak_discount_threshold: 5,
+      },
+      attendanceStatus: "absent",
+    });
+    expect(pollaDue.baseAmount).toBe(100);
+    expect(pollaDue.penaltyAmount).toBe(100);
+    expect(pollaDue.totalAmount).toBe(200);
+
+    // 2. Add a custom Target with Name + Price (LKR 300)
+    await updateSquadFundRules({
+      actor: adminActor,
+      model: "all_models_combined",
+      weeklyBaseAmount: 100,
+      lateTaxAmount: 50,
+      pollaTaxAmount: 100,
+      enablePrepaidWallet: true,
+      enableStreakDiscount: false,
+    });
+
+    const addedTarget = await addSquadFundTarget({
+      actor: adminActor,
+      name: "King Coconut & Short-Eats Run",
+      targetAmount: 300,
+      emoji: "🥥",
+    });
+    expect(addedTarget.ok).toBe(true);
+    if (!addedTarget.ok) return;
+    const customTarget = addedTarget.vault.targets.find(
+      (t) => t.name === "King Coconut & Short-Eats Run"
+    )!;
+    expect(customTarget).toBeDefined();
+
+    // 3. Top up Swimmer A's Prepaid Pass with LKR 400 (covers 4 weeks)
+    const topup = await topUpSwimmerPrepaidWallet({
+      actor: adminActor,
+      swimmerId: swimmerA.swimmerId!,
+      amount: 400,
+    });
+    expect(topup.ok).toBe(true);
+
+    // 4. Record Swimmer A (Present -> 100 via Prepaid Pass) and Swimmer B (Absent/Polla -> 200)
+    const wkA = await recordWeeklyContribution({
+      actor: adminActor,
+      weekDate: "2026-05-10",
+      swimmerId: swimmerA.swimmerId!,
+      isPaid: true,
+      attendanceStatus: "present",
+    });
+    expect(wkA.ok).toBe(true);
+    if (!wkA.ok) return;
+    // Swimmer A's prepaid balance auto-deducted from 400 -> 300
+    expect(wkA.vault.wallets[swimmerA.swimmerId!]?.balance).toBe(300);
+
+    const wkB = await recordWeeklyContribution({
+      actor: adminActor,
+      weekDate: "2026-05-10",
+      swimmerId: swimmerB.swimmerId!,
+      isPaid: true,
+      attendanceStatus: "absent",
+    });
+    expect(wkB.ok).toBe(true);
+    if (!wkB.ok) return;
+
+    // 5. Evaluate Vault: 100 (Swimmer A) + 200 (Swimmer B with +100 Polla Jar) = 300 available!
+    // Custom target "King Coconut & Short-Eats Run" (price 300) is now 100% ACHIEVED!
+    const eval1 = evaluateSquadFundVault(getSquadFundVault(), 5);
+    expect(eval1.summary.availableBalance).toBe(300);
+    expect(eval1.summary.baseDuesCollected).toBe(200);
+    expect(eval1.summary.pollaAndLateJarCollected).toBe(100);
+    const evalCustom = eval1.evaluatedTargets.find((t) => t.id === customTarget.id)!;
+    expect(evalCustom.isAchieved).toBe(true);
+    expect(evalCustom.progressPct).toBe(100);
+
+    // 6. Redeem the achieved target -> balance drops to 0 and target is marked redeemed
+    const redeemed = await redeemSquadFundTarget({
+      actor: adminActor,
+      targetId: customTarget.id,
+      redeem: true,
+    });
+    expect(redeemed.ok).toBe(true);
+    if (!redeemed.ok) return;
+    const eval2 = evaluateSquadFundVault(redeemed.vault, 5);
+    expect(eval2.summary.availableBalance).toBe(0);
+    expect(eval2.summary.redeemedTargetsCount).toBe(1);
   });
 });

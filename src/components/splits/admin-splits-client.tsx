@@ -2,8 +2,15 @@
 
 import * as React from "react";
 import { Wallet, AlertTriangle, CheckCircle2, Clock, Coins } from "lucide-react";
-import { SquadExpense, Swimmer, SwimSession } from "@/types/database";
+import {
+  AttendanceRecord,
+  SquadExpense,
+  SquadFundVaultState,
+  Swimmer,
+  SwimSession,
+} from "@/types/database";
 import { SquadSplitsPanel } from "./squad-splits-panel";
+import { SquadFundVaultPanel } from "./squad-fund-vault-panel";
 
 function fmtLkr(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
@@ -16,16 +23,20 @@ function fmtLkr(amount: number): string {
 
 interface AdminSplitsClientProps {
   initialExpenses: SquadExpense[];
+  initialFundVault?: SquadFundVaultState;
   swimmers: Swimmer[];
   sessions: SwimSession[];
+  allAttendance?: AttendanceRecord[];
   attendeesByDate: Record<string, string[]>;
   migrationNeeded: boolean;
 }
 
 export function AdminSplitsClient({
   initialExpenses,
+  initialFundVault,
   swimmers,
   sessions,
+  allAttendance = [],
   attendeesByDate,
   migrationNeeded,
 }: AdminSplitsClientProps) {
@@ -116,6 +127,16 @@ export function AdminSplitsClient({
           </div>
         </div>
       </div>
+
+      {initialFundVault && (
+        <SquadFundVaultPanel
+          initialVault={initialFundVault}
+          swimmers={swimmers}
+          sessions={sessions}
+          allAttendance={allAttendance}
+          isAdmin
+        />
+      )}
 
       <SquadSplitsPanel
         initialExpenses={expenses}

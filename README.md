@@ -58,8 +58,12 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
 - **Private Storage + Smart Compression**: Client-side `<canvas>` WebP/JPEG resizing (~200–400 KB), server-side image magic-byte validation, private `squad-memories` Supabase Storage bucket, and batched 1-hour Signed URLs.
 - **Magazine Collages, Auto-Attendees & Shareable Polaroids**: Adaptive 1 / 2 / 3-photo bento layouts, full-screen lightbox with save/download, auto-tagged **"Who Swam That Day"** roster badges, clickable `📸` links inside Attendance History, and 1-tap **1080×1350 Polaroid Memory Cards** for WhatsApp and Stories.
 
-### 💬 Persistent Chalkboard, Emoji Reactions & Squad Kitty Bill Splits (`/splits`)
+### 💬 Persistent Chalkboard, Emoji Reactions, Weekly 100 Squad Fund Vault & Bill Splits (`/splits`)
 - **Persistent Squad Chalkboard & Reactions**: Postgres-backed squad wall (`squad_messages`) with 1-tap toggleable emoji reactions (`🔥 😂 ❤️ 🏊 ☕`) on both Chalkboard posts and Squad Memory albums.
+- **Weekly 100 Squad Fund & Goal Vault (All 3 Collection Models + Custom Targets)**:
+  - **All 3 Collection Models Built In**: Switch seamlessly between **Model A (Flat Weekly 100)**, **Model B (100 Base + Late/Polla Jar Accelerator)**, and **Model C (All Models Combined with Prepaid Pass Wallet + Optional 5-Streak Waiver)**.
+  - **Custom Target Name & Price Engine**: Set any custom target name, emoji, and price in `LKR` (e.g., *Post-Swim Thambili & Breakfast Feast — LKR 2,500*, *Free Pool Entry Saturday — LKR 4,000*, *Custom Squad Silicone Swim Caps — LKR 7,500*); SwimTrack automatically calculates funding progress, estimated weeks to unlock, swimmer votes, and displays an **Achieved & Ready to Unlock 🎉** celebration banner with 1-tap target redemption as soon as the Vault Balance reaches the target price.
+  - **Prepaid Pass Wallet & 1-Tap Weekly Sheet**: Let swimmers top up `LKR 400` or `500` once to cover multiple weeks with automatic weekly deduction, or mark an entire practice week paid in a single tap.
 - **After-Swim Bill & Pool Ticket Splits**: Log pool entry fees, cafe runs, or transport bills in `LKR` with zero-drift cent-accurate even splits or custom overrides, 1-tap **"Today's Swimmers"** auto-selection, personal portal balance summaries (*Pending To Pay* vs. *Friends Owe You*), and payer/coach **Paid ✅ / Pending ⏳** toggles.
 
 ### 🚗 Pre-Swim Live Roll-Call, Swim PRs & Monthly Squad Wrapped
@@ -397,7 +401,7 @@ npm run lint
 # TypeScript strict typecheck
 npm run typecheck
 
-# Vitest unit & integration test suite (109 tests across 13 suites)
+# Vitest unit & integration test suite (110 tests across 13 suites)
 npm run test
 
 # Playwright E2E browser tests (Desktop & Mobile viewports)

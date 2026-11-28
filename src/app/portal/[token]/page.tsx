@@ -7,6 +7,7 @@ import { timingSafeMatch } from "@/lib/security";
 import { DataStore } from "@/lib/data-store";
 import { getMemoriesWithSignedUrls } from "@/lib/memories-service";
 import { getExpensesFresh } from "@/lib/expenses-service";
+import { getSquadFundVault } from "@/lib/squad-fund-service";
 import { SwimmerPortalClient } from "@/components/portal/swimmer-portal-client";
 import { Waves, ArrowLeft, Search } from "lucide-react";
 import { SwimTrackLogo } from "@/components/brand/logo";
@@ -90,6 +91,7 @@ export default async function SwimmerPortalPage({
     : [];
   const initialSwimLogs = DataStore.getSwimLogs();
   const allAttendance = DataStore.getAllAttendance();
+  const initialFundVault = getSquadFundVault();
 
   return (
     <SwimmerPortalClient
@@ -101,6 +103,7 @@ export default async function SwimmerPortalPage({
       initialMessages={messages}
       initialMemories={memories}
       initialExpenses={expenses}
+      initialFundVault={initialFundVault}
       initialRollCalls={initialRollCalls}
       initialSwimLogs={initialSwimLogs}
       allAttendance={allAttendance}
