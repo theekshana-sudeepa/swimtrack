@@ -607,35 +607,42 @@ export function SwimmerPortalLoginClient({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3.5 sm:p-4 overflow-y-auto"
             onClick={handleCloseModal}
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -8 }}
-              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              exit={{ opacity: 0, scale: 0.96, y: -6 }}
+              transition={{ type: "spring", stiffness: 380, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="bg-card border border-aqua/35 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-5 relative overflow-hidden"
+              className="bg-card border border-aqua/35 rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl space-y-4 relative overflow-hidden my-auto"
             >
               {/* Ambient Glow */}
               <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-32 rounded-full bg-aqua/15 blur-3xl pointer-events-none" />
 
-              {/* Close Modal Button */}
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={handleCloseModal}
-                className="absolute top-4 right-4 z-10 text-muted-foreground hover:text-foreground p-1.5 rounded-xl hover:bg-secondary/60 transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              {/* Top Modal Bar */}
+              <div className="relative flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-aqua">
+                  <ShieldCheck className="w-3.5 h-3.5 text-seafoam" />
+                  <span>{mode === "setup" ? "First-Time PIN Setup" : "Swimmer Pass Verification"}</span>
+                </span>
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleCloseModal}
+                  aria-label="Close PIN modal"
+                  className="text-muted-foreground hover:text-foreground p-1.5 rounded-xl hover:bg-secondary/60 transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
               {/* Featured Swimmer Athlete Profile Card inside PIN Panel */}
-              <div className="relative p-4 rounded-2xl border border-border/80 bg-gradient-to-b from-secondary/50 via-secondary/25 to-transparent flex flex-col items-center text-center space-y-2.5">
+              <div className="relative p-4 rounded-2xl border border-border/80 bg-secondary/30 flex flex-col items-center text-center space-y-2">
                 <div className="relative">
-                  <div className="absolute -inset-1 rounded-3xl bg-gradient-to-tr from-aqua/40 to-seafoam/40 blur-sm" />
+                  <div className="absolute -inset-1 rounded-3xl bg-gradient-to-tr from-aqua/35 to-seafoam/35 blur-sm" />
                   <SwimmerAvatar
                     name={activeSwimmer.full_name}
                     nickname={activeSwimmer.nickname}
@@ -649,12 +656,12 @@ export function SwimmerPortalLoginClient({
                   </span>
                 </div>
 
-                <div className="space-y-0.5">
-                  <h3 className="text-lg sm:text-xl font-black text-foreground">
+                <div className="space-y-0.5 max-w-full px-2">
+                  <h3 className="text-base sm:text-lg font-black text-foreground truncate">
                     {activeSwimmer.full_name}
                   </h3>
                   {activeSwimmer.nickname && (
-                    <p className="text-xs font-bold text-aqua">
+                    <p className="text-xs font-bold text-aqua truncate">
                       &ldquo;{activeSwimmer.nickname}&rdquo;
                     </p>
                   )}
@@ -676,8 +683,8 @@ export function SwimmerPortalLoginClient({
                   )}
 
                   {typeof activeSwimmer.rank === "number" && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-secondary/80 text-foreground border border-border">
-                      <Trophy className="w-2.5 h-2.5 text-amber-400" />
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-secondary/90 text-foreground border border-border">
+                      <Trophy className="w-2.5 h-2.5 text-amber-400 shrink-0" />
                       <span>
                         {activeSwimmer.isTied ? `=${activeSwimmer.rank}` : `#${activeSwimmer.rank}`}
                       </span>
@@ -687,7 +694,7 @@ export function SwimmerPortalLoginClient({
 
                   {(activeSwimmer.streak || 0) > 0 && (
                     <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                      <Flame className="w-2.5 h-2.5 fill-amber-400" />
+                      <Flame className="w-2.5 h-2.5 fill-amber-400 shrink-0" />
                       <span>{activeSwimmer.streak}</span>
                     </span>
                   )}
@@ -695,10 +702,10 @@ export function SwimmerPortalLoginClient({
               </div>
 
               {/* Instruction Subtitle */}
-              <p className="text-xs text-center text-muted-foreground leading-relaxed">
+              <p className="text-xs text-center text-muted-foreground leading-relaxed px-1">
                 {mode === "setup"
                   ? "Choose a personal 4-digit PIN to lock your Swimmer Pass."
-                  : "Enter your 4-digit PIN — your pass unlocks automatically on the 4th digit."}
+                  : "Enter your 4-digit PIN — unlocks automatically on the 4th digit."}
               </p>
 
               {/* Error Banner */}
@@ -710,9 +717,9 @@ export function SwimmerPortalLoginClient({
               )}
 
               {/* PIN Entry Form */}
-              <form onSubmit={handleSubmitPin} className="space-y-4">
+              <form onSubmit={handleSubmitPin} className="space-y-4 w-full">
                 {/* Primary PIN Digits */}
-                <div className="space-y-2">
+                <div className="space-y-2 w-full">
                   <div className="flex items-center justify-between text-xs px-1">
                     <label className="font-bold text-foreground">
                       {mode === "setup" ? "Choose 4-Digit PIN" : "4-Digit Security PIN"}
@@ -736,7 +743,7 @@ export function SwimmerPortalLoginClient({
                     </button>
                   </div>
 
-                  <div className="flex justify-center gap-3">
+                  <div className="grid grid-cols-4 gap-2.5 sm:gap-3 w-full max-w-[232px] sm:max-w-[256px] mx-auto">
                     {[0, 1, 2, 3].map((idx) => (
                       <input
                         key={`pin-${idx}`}
@@ -747,13 +754,14 @@ export function SwimmerPortalLoginClient({
                         inputMode="numeric"
                         pattern="[0-9]*"
                         maxLength={1}
+                        size={1}
                         disabled={isSubmitting}
                         autoComplete="off"
                         value={pinDigits[idx]}
                         onChange={(e) => handleDigitChange(idx, e.target.value, false)}
                         onKeyDown={(e) => handleKeyDown(e, idx, false)}
                         className={cn(
-                          "w-13 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-aqua focus:bg-background disabled:opacity-60",
+                          "w-full h-12 sm:h-14 min-w-0 text-center text-xl sm:text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-aqua focus:bg-background disabled:opacity-60",
                           pinDigits[idx] ? "border-aqua bg-aqua/10" : "border-border"
                         )}
                       />
@@ -763,12 +771,12 @@ export function SwimmerPortalLoginClient({
 
                 {/* Confirm PIN Digits (Setup Mode Only) */}
                 {mode === "setup" && (
-                  <div className="space-y-2 pt-1 animate-in fade-in">
+                  <div className="space-y-2 pt-1 animate-in fade-in w-full">
                     <label className="text-xs font-bold text-foreground block px-1">
                       Confirm 4-Digit PIN
                     </label>
 
-                    <div className="flex justify-center gap-3">
+                    <div className="grid grid-cols-4 gap-2.5 sm:gap-3 w-full max-w-[232px] sm:max-w-[256px] mx-auto">
                       {[0, 1, 2, 3].map((idx) => (
                         <input
                           key={`confirm-${idx}`}
@@ -779,13 +787,14 @@ export function SwimmerPortalLoginClient({
                           inputMode="numeric"
                           pattern="[0-9]*"
                           maxLength={1}
+                          size={1}
                           disabled={isSubmitting}
                           autoComplete="off"
                           value={confirmDigits[idx]}
                           onChange={(e) => handleDigitChange(idx, e.target.value, true)}
                           onKeyDown={(e) => handleKeyDown(e, idx, true)}
                           className={cn(
-                            "w-13 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-seafoam focus:bg-background",
+                            "w-full h-12 sm:h-14 min-w-0 text-center text-xl sm:text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-seafoam focus:bg-background",
                             confirmDigits[idx] ? "border-seafoam bg-seafoam/10" : "border-border"
                           )}
                         />
@@ -795,7 +804,7 @@ export function SwimmerPortalLoginClient({
                 )}
 
                 {/* Action Buttons */}
-                <div className="pt-1 space-y-2">
+                <div className="pt-1 space-y-2 w-full">
                   <button
                     type="submit"
                     disabled={isSubmitting}
