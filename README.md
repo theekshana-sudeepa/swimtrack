@@ -48,6 +48,7 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
 
 ### 🏆 Aqua Points Power Rankings, Profile Avatars & Check-In Ceremony
 - **Transparent Points Engine**: Scores on-time check-ins, late arrival minute decay, streak bonuses, GPS verification bonuses, excused protection, and Polla penalties with **true shared competition ties (`=1`)** and exclusive **Squad Crowns**.
+- **Interactive Swimmer Profile Spotlight & Head-to-Head Rivalry Modal**: Tapping any teammate in Squad Power Rankings, Squad Crown cards, Pre-Swim Roll-Call, Chalkboard posts, or the Distance Leaderboard opens a full-screen **Squad Spotlight Card** featuring their large high-resolution profile photo (with tap-to-zoom full-photo lightbox), official Squad Persona & Polla Risk meter, **Head-to-Head Rivalry vs. You** (points tug-of-war bar, turnout/streak/punctuality comparison, and shared pool deck sessions swam together), full Points Breakdown Receipt, Swim Distance PRs, unlocked Squad Badges, and their session-by-session Attendance & Points Timeline with Prev/Next squad member navigation.
 - **Interactive Profile Photo & Avatar Studio**: Both PIN-verified swimmers (for their own pass on `/portal/[token]`) and the Coach/Admin (for any swimmer on `/swimmers` and `/swimmers/[id]`) can upload, drag-to-pan, and zoom-crop profile photos into crisp `320×320` WebP avatars (~15–35 KB) or choose from 6 curated aquatic color themes (`ocean`, `aqua`, `seafoam`, `coral`, `amber`, `violet`), backed by the `swimmer-avatars` Supabase Storage bucket with automatic orphaned-file cleanup and fault-tolerant `app_settings` synchronization.
 - **Live Poolside Celebration**: Animated check-in modal with points odometer, confetti, and overtake callouts, paired with **Since-Last-Visit Rank Shift Alerts**, a **Next-Target Chase Meter**, and tap-to-inspect **Session Points Receipts**.
 
@@ -396,7 +397,7 @@ npm run lint
 # TypeScript strict typecheck
 npm run typecheck
 
-# Vitest unit & integration test suite (108 tests across 13 suites)
+# Vitest unit & integration test suite (109 tests across 13 suites)
 npm run test
 
 # Playwright E2E browser tests (Desktop & Mobile viewports)

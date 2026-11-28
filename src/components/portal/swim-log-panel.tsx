@@ -51,6 +51,7 @@ interface SwimLogPanelProps {
   swimmerToken: string;
   nextSession?: SwimSession | null;
   onLogsChange?: (logs: SwimLog[]) => void;
+  onSelectSwimmer?: (swimmerId: string) => void;
 }
 
 export function SwimLogPanel({
@@ -59,6 +60,7 @@ export function SwimLogPanel({
   swimmerToken,
   nextSession,
   onLogsChange,
+  onSelectSwimmer,
 }: SwimLogPanelProps) {
   const [logs, setLogs] = React.useState<SwimLog[]>(initialLogs);
   const [showModal, setShowModal] = React.useState(false);
@@ -310,23 +312,26 @@ export function SwimLogPanel({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {squadDistanceBoard.map((entry, idx) => (
-                <span
+                <button
+                  type="button"
                   key={entry.id}
+                  onClick={() => onSelectSwimmer?.(entry.id)}
+                  title={`View ${entry.name}'s squad profile`}
                   className={cn(
-                    "px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5",
+                    "px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5 transition-all hover:border-aqua/50 active:scale-95",
                     entry.id === swimmerId
                       ? "bg-aqua/15 border-aqua/40 text-aqua"
                       : "bg-secondary/40 border-border text-foreground"
                   )}
                 >
                   <span className="font-mono text-[10px] opacity-75">#{idx + 1}</span>
-                  <span>{entry.name}</span>
+                  <span className="underline decoration-dotted underline-offset-2">{entry.name}</span>
                   <span className="font-mono text-seafoam">
                     {entry.meters >= 1000
                       ? `${(entry.meters / 1000).toFixed(2)}km`
                       : `${entry.meters}m`}
                   </span>
-                </span>
+                </button>
               ))}
             </div>
           </div>
@@ -345,7 +350,13 @@ export function SwimLogPanel({
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-extrabold text-foreground">{log.swimmer_name}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectSwimmer?.(log.swimmer_id)}
+                        className="font-extrabold text-foreground hover:text-aqua underline decoration-dotted underline-offset-2 transition-colors"
+                      >
+                        {log.swimmer_name}
+                      </button>
                       <span className="px-2 py-0.5 rounded-full bg-seafoam/15 border border-seafoam/30 text-seafoam font-mono font-black text-[10px]">
                         {log.distance_meters.toLocaleString()}m
                       </span>

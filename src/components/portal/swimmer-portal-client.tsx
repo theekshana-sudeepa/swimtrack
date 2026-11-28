@@ -71,6 +71,7 @@ import { SwimLogPanel } from "./swim-log-panel";
 import { SquadWrappedModal } from "@/components/wrapped/squad-wrapped-modal";
 import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { SwimmerAvatarEditorModal } from "@/components/swimmers/swimmer-avatar-editor-modal";
+import { SwimmerProfileSpotlightModal } from "./swimmer-profile-spotlight-modal";
 import { AttendanceRecord } from "@/types/database";
 import { toast } from "sonner";
 import { SwimTrackLogo } from "@/components/brand/logo";
@@ -144,6 +145,7 @@ export function SwimmerPortalClient({
   );
   const [showPointsGuide, setShowPointsGuide] = React.useState(false);
   const [expandedFriendId, setExpandedFriendId] = React.useState<string | null>(null);
+  const [selectedProfileSwimmerId, setSelectedProfileSwimmerId] = React.useState<string | null>(null);
   const [celebrationImpact, setCelebrationImpact] = React.useState<CheckinImpactSummary | null>(null);
   const [highlightMyRank, setHighlightMyRank] = React.useState(false);
   const [myAvatarUrl, setMyAvatarUrl] = React.useState<string | null>(swimmer.avatar_url || null);
@@ -815,6 +817,7 @@ export function SwimmerPortalClient({
                 swimmerId={swimmer.id}
                 swimmerToken={token}
                 initialRollCalls={initialRollCalls}
+                onSelectSwimmer={(id) => setSelectedProfileSwimmerId(id)}
               />
             </div>
           ) : (
@@ -914,9 +917,23 @@ export function SwimmerPortalClient({
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={cn("font-bold text-[11px]", msg.is_admin ? "text-aqua" : "text-foreground")}>
-                      {msg.author_name} {msg.is_admin && "👑"}
-                    </span>
+                    {msg.author_swimmer_id ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedProfileSwimmerId(msg.author_swimmer_id!)}
+                        title={`View ${msg.author_name}'s squad profile`}
+                        className={cn(
+                          "font-bold text-[11px] hover:text-aqua underline decoration-dotted underline-offset-2 transition-colors",
+                          msg.is_admin ? "text-aqua" : "text-foreground"
+                        )}
+                      >
+                        {msg.author_name} {msg.is_admin && "👑"}
+                      </button>
+                    ) : (
+                      <span className={cn("font-bold text-[11px]", msg.is_admin ? "text-aqua" : "text-foreground")}>
+                        {msg.author_name} {msg.is_admin && "👑"}
+                      </span>
+                    )}
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-muted-foreground font-mono">
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -985,6 +1002,7 @@ export function SwimmerPortalClient({
           swimmerToken={token}
           nextSession={nextSession}
           onLogsChange={setSwimLogs}
+          onSelectSwimmer={(id) => setSelectedProfileSwimmerId(id)}
         />
 
         {/* Squad Friends & Power Rankings Leaderboard */}
@@ -1080,17 +1098,29 @@ export function SwimmerPortalClient({
             {squadCrowns.length > 0 && (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {squadCrowns.map((crown) => (
-                  <div
+                  <button
+                    type="button"
                     key={crown.id}
+                    disabled={!crown.winnerSwimmerId}
+                    onClick={() =>
+                      crown.winnerSwimmerId &&
+                      setSelectedProfileSwimmerId(crown.winnerSwimmerId)
+                    }
+                    title={
+                      crown.winnerSwimmerId
+                        ? `Tap to view ${crown.winnerNames.join(" & ")}'s profile`
+                        : crown.title
+                    }
                     className={cn(
-                      "px-3 py-2.5 rounded-2xl border flex items-center gap-2.5",
+                      "px-3 py-2.5 rounded-2xl border flex items-center gap-2.5 text-left transition-all",
+                      crown.winnerSwimmerId && "hover:scale-[1.01] active:scale-[0.99] cursor-pointer",
                       crown.tone === "gold"
-                        ? "bg-amber-400/10 border-amber-400/30"
+                        ? "bg-amber-400/10 border-amber-400/30 hover:border-amber-400/60"
                         : crown.tone === "aqua"
-                        ? "bg-aqua/10 border-aqua/30"
+                        ? "bg-aqua/10 border-aqua/30 hover:border-aqua/60"
                         : crown.tone === "coral"
-                        ? "bg-coral/10 border-coral/30"
-                        : "bg-seafoam/10 border-seafoam/30"
+                        ? "bg-coral/10 border-coral/30 hover:border-coral/60"
+                        : "bg-seafoam/10 border-seafoam/30 hover:border-seafoam/60"
                     )}
                   >
                     <span className="text-lg shrink-0">{crown.emoji}</span>
@@ -1105,7 +1135,7 @@ export function SwimmerPortalClient({
                         {crown.metricLabel}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -1113,7 +1143,7 @@ export function SwimmerPortalClient({
             {/* Leaderboard Cards Ranked by Aqua Points */}
             <div className="space-y-2 pt-1">
               <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider flex items-center justify-between px-1">
-                <span>Rank &amp; Swimmer</span>
+                <span>Rank &amp; Swimmer (Tap to view profile)</span>
                 <span>Points &bull; Form &bull; Streak</span>
               </div>
 
@@ -1138,26 +1168,32 @@ export function SwimmerPortalClient({
                       layout
                       transition={{ type: "spring", stiffness: 320, damping: 28 }}
                       className={cn(
-                        "rounded-2xl border text-xs transition-all overflow-hidden",
+                        "rounded-2xl border text-xs transition-all overflow-hidden group",
                         isCurrent
                           ? highlightMyRank
                             ? "bg-seafoam/15 border-seafoam ring-2 ring-seafoam/50 shadow-lg"
-                            : "bg-aqua/10 border-aqua/40 ring-1 ring-aqua/30 shadow-sm"
-                          : "bg-secondary/25 border-border/60 hover:border-aqua/30"
+                            : "bg-aqua/10 border-aqua/40 ring-1 ring-aqua/30 shadow-sm hover:border-aqua/70"
+                          : "bg-secondary/25 border-border/60 hover:border-aqua/40 hover:bg-secondary/40"
                       )}
                     >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedFriendId((prev) => (prev === friend.id ? null : friend.id))
-                        }
-                        className="w-full text-left p-3.5 flex items-center justify-between gap-3"
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedProfileSwimmerId(friend.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedProfileSwimmerId(friend.id);
+                          }
+                        }}
+                        title={`View ${friend.full_name}'s full photo, stats & head-to-head profile`}
+                        className="w-full text-left p-3.5 flex items-center justify-between gap-3 cursor-pointer"
                       >
-                        <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="flex items-start gap-3 min-w-0">
                           {/* True Competition Position Badge (=1 for shared ties!) */}
                           <div
                             className={cn(
-                              "min-w-[28px] h-7 px-1.5 rounded-lg flex items-center justify-center font-black text-[11px] shrink-0 mt-0.5",
+                              "min-w-[28px] h-7 px-1.5 rounded-lg flex items-center justify-center font-black text-[11px] shrink-0 mt-1",
                               pos === 1
                                 ? "bg-amber-400 text-ocean-950 shadow-xs"
                                 : pos === 2
@@ -1175,8 +1211,8 @@ export function SwimmerPortalClient({
                             nickname={friend.nickname}
                             avatarUrl={isCurrent ? myAvatarUrl : friend.avatar_url}
                             avatarColor={isCurrent ? myAvatarColor : friend.avatar_color}
-                            size="sm"
-                            className="mt-0.5"
+                            size="md"
+                            className="mt-0.5 group-hover:ring-2 group-hover:ring-aqua/50 transition-all"
                           />
 
                           {/* Name, Title, Roast & Form Dots */}
@@ -1184,7 +1220,7 @@ export function SwimmerPortalClient({
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <span
                                 className={cn(
-                                  "font-bold text-xs truncate",
+                                  "font-bold text-xs truncate group-hover:text-aqua transition-colors",
                                   isCurrent ? "text-aqua" : "text-foreground"
                                 )}
                               >
@@ -1203,6 +1239,9 @@ export function SwimmerPortalClient({
                                   {c}
                                 </span>
                               ))}
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-secondary/70 text-muted-foreground group-hover:bg-aqua/15 group-hover:text-aqua border border-border/70 group-hover:border-aqua/35 transition-colors">
+                                View Profile
+                              </span>
                             </div>
 
                             <div className="text-[11px] font-semibold text-foreground/90 flex items-center gap-1 mt-0.5">
@@ -1218,7 +1257,17 @@ export function SwimmerPortalClient({
 
                         {/* Right Column: Aqua Points, Swims, Form Dots & Streak */}
                         <div className="flex flex-col items-end gap-1 shrink-0 text-right">
-                          <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedFriendId((prev) =>
+                                prev === friend.id ? null : friend.id
+                              );
+                            }}
+                            title="Toggle quick points receipt"
+                            className="flex items-center gap-1.5 px-1.5 py-0.5 -mr-1.5 rounded-lg hover:bg-secondary/70 transition-colors"
+                          >
                             <div className="flex items-baseline gap-1">
                               <span className="font-mono font-black text-sm text-aqua">
                                 {points.points}
@@ -1230,7 +1279,7 @@ export function SwimmerPortalClient({
                             ) : (
                               <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" />
                             )}
-                          </div>
+                          </button>
 
                           <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono">
                             <span>
@@ -1265,7 +1314,7 @@ export function SwimmerPortalClient({
                             </div>
                           )}
                         </div>
-                      </button>
+                      </div>
 
                       {/* Tap-to-Inspect Points Receipt (Gains vs Losses) */}
                       {isExpanded && (
@@ -1548,6 +1597,25 @@ export function SwimmerPortalClient({
           </p>
         </div>
       </main>
+
+      {/* Squad Member Profile Spotlight & Head-to-Head Modal */}
+      <SwimmerProfileSpotlightModal
+        selectedSwimmerId={selectedProfileSwimmerId}
+        onClose={() => setSelectedProfileSwimmerId(null)}
+        onSelectSwimmer={(id) => setSelectedProfileSwimmerId(id)}
+        rankedFriends={rankedFriends}
+        currentSwimmerId={swimmer.id}
+        myLiveAvatarUrl={myAvatarUrl}
+        myLiveAvatarColor={myAvatarColor}
+        onEditMyAvatar={() => setShowAvatarEditor(true)}
+        sessions={sessions}
+        allAttendance={allAttendance}
+        swimLogs={swimLogs}
+        memoriesByDate={memoriesByDate}
+        onJumpToMemoryDate={(date) =>
+          setMemoryDateJump({ date, nonce: Date.now() })
+        }
+      />
 
       {/* Personal Profile Photo & Avatar Editor Modal */}
       <SwimmerAvatarEditorModal

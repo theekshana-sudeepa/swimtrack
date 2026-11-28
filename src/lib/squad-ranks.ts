@@ -104,6 +104,7 @@ export interface SquadCrown {
   emoji: string;
   title: string;
   winnerNames: string[];
+  winnerSwimmerId?: string;
   metricLabel: string;
   tone: "gold" | "aqua" | "amber" | "coral" | "seafoam";
 }
@@ -877,6 +878,7 @@ export function computeSquadCrowns<
       emoji: "👑",
       title: leaders.length > 1 ? "Joint Pool Bosses" : "Pool Boss",
       winnerNames: leaders.map((l) => labelOf(l.swimmer)),
+      winnerSwimmerId: leaders[0].swimmer.id,
       metricLabel: `${leaders[0].points.points} pts`,
       tone: "gold",
     });
@@ -898,6 +900,7 @@ export function computeSquadCrowns<
       emoji: "⏱️",
       title: "Human Stopwatch",
       winnerNames: winners.slice(0, 2).map((w) => labelOf(w.swimmer)),
+      winnerSwimmerId: winners[0]?.swimmer.id,
       metricLabel: `${maxPresent}x on time`,
       tone: "aqua",
     });
@@ -914,6 +917,7 @@ export function computeSquadCrowns<
       emoji: "🌴",
       title: "Most Wanted Polla",
       winnerNames: flakers.slice(0, 2).map((f) => labelOf(f.swimmer)),
+      winnerSwimmerId: flakers[0]?.swimmer.id,
       metricLabel: `${maxAbsences} missed`,
       tone: "coral",
     });

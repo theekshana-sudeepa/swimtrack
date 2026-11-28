@@ -49,6 +49,7 @@ interface PreSwimRollCallProps {
   swimmerId: string;
   swimmerToken: string;
   initialRollCalls: SessionRollCall[];
+  onSelectSwimmer?: (swimmerId: string) => void;
 }
 
 export function PreSwimRollCall({
@@ -56,6 +57,7 @@ export function PreSwimRollCall({
   swimmerId,
   swimmerToken,
   initialRollCalls,
+  onSelectSwimmer,
 }: PreSwimRollCallProps) {
   const [rollCalls, setRollCalls] = React.useState<SessionRollCall[]>(initialRollCalls);
   const myCurrent = rollCalls.find((r) => r.swimmer_id === swimmerId) || null;
@@ -200,22 +202,27 @@ export function PreSwimRollCall({
           {rollCalls.map((rc) => {
             const opt = STATUS_OPTIONS.find((o) => o.id === rc.status) || STATUS_OPTIONS[0];
             return (
-              <div
+              <button
+                type="button"
                 key={rc.id}
+                onClick={() => onSelectSwimmer?.(rc.swimmer_id)}
+                title={`View ${rc.swimmer_name}'s squad profile`}
                 className={cn(
-                  "px-2.5 py-1 rounded-xl border text-[10px] flex items-center gap-1.5",
+                  "px-2.5 py-1 rounded-xl border text-[10px] flex items-center gap-1.5 transition-transform active:scale-95 hover:brightness-110",
                   opt.tone
                 )}
               >
                 <span>{opt.emoji}</span>
-                <span className="font-extrabold text-foreground">{rc.swimmer_name}</span>
+                <span className="font-extrabold text-foreground underline decoration-dotted underline-offset-2">
+                  {rc.swimmer_name}
+                </span>
                 <span className="opacity-85">&bull; {opt.label}</span>
                 {rc.note && (
                   <span className="text-muted-foreground italic truncate max-w-[160px]">
                     &ldquo;{rc.note}&rdquo;
                   </span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>

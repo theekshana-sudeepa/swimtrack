@@ -9,6 +9,7 @@ import {
   buildPointsLedger,
   computeCheckinImpact,
 } from "./squad-ranks";
+import { buildClientSwimmerHistory } from "@/components/portal/swimmer-profile-spotlight-modal";
 
 describe("Squad Rank, Aqua Points & Polla Meter Logic", () => {
   it("awards Chlorine Sultan to flawless swimmers with 4+ streak and 0 skips", () => {
@@ -163,13 +164,15 @@ describe("Squad Rank, Aqua Points & Polla Meter Logic", () => {
     expect(ranked[4].points.points).toBe(70);
     expect(ranked[4].squadRank.title).toBe("Comeback Kid (On Probation)");
 
-    // Squad Crowns reflect joint Pool Bosses and Most Wanted Polla
+    // Squad Crowns reflect joint Pool Bosses and Most Wanted Polla with clickable winnerSwimmerId
     const crowns = computeSquadCrowns(ranked);
     const boss = crowns.find((c) => c.id === "pool_boss");
     expect(boss?.title).toBe("Joint Pool Bosses");
     expect(boss?.winnerNames).toHaveLength(2);
+    expect(boss?.winnerSwimmerId).toBeDefined();
     const polla = crowns.find((c) => c.id === "polla_watch");
     expect(polla?.winnerNames).toContain("Roshika");
+    expect(polla?.winnerSwimmerId).toBe("roshika");
   });
 
   it("rewards on-time attendance over late arrivals and GPS check-ins with bonus points", () => {
@@ -381,5 +384,52 @@ describe("Squad Rank, Aqua Points & Polla Meter Logic", () => {
     expect(impact?.leadOverSecond).toEqual({ name: "masterdinna", pointsAhead: 125 });
     expect(impact?.beforeBoard).toHaveLength(3);
     expect(impact?.afterBoard[0].id).toBe("theekshana");
+  });
+
+  it("reconstructs a teammate's session history on the client for the Profile Spotlight Modal", () => {
+    const sessions = [
+      {
+        id: "s1",
+        title: "Week 1 Swim",
+        date: "2026-11-01",
+        start_time: "15:00:00",
+        end_time: "16:30:00",
+        location: "Main Pool",
+        status: "completed" as const,
+        is_finalized: true,
+      },
+      {
+        id: "s2",
+        title: "Week 2 Swim",
+        date: "2026-11-08",
+        start_time: "15:00:00",
+        end_time: "16:30:00",
+        location: "Main Pool",
+        status: "completed" as const,
+        is_finalized: true,
+      },
+    ];
+    const allAttendance = [
+      {
+        id: "a1",
+        session_id: "s1",
+        swimmer_id: "dinusha",
+        status: "present" as const,
+        checkin_method: "geofence_self" as const,
+      },
+      // No record for s2 -> should be synthesized as absent for completed session
+    ];
+
+    const history = buildClientSwimmerHistory("dinusha", sessions, allAttendance);
+    expect(history).toHaveLength(2);
+    expect(history[0].session?.id).toBe("s2");
+    expect(history[0].status).toBe("absent");
+    expect(history[1].session?.id).toBe("s1");
+    expect(history[1].status).toBe("present");
+
+    const ledger = buildPointsLedger(history);
+    expect(ledger.summary.scoredSessionsCount).toBe(2);
+    expect(ledger.summary.presentPts).toBe(100);
+    expect(ledger.summary.absentPts).toBe(-40);
   });
 });
