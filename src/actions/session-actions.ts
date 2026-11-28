@@ -7,6 +7,11 @@ import { SupabaseDB } from "@/lib/supabase-db";
 import { getSupabaseAdminClient } from "@/lib/supabase-client";
 import { sanitizeString } from "@/lib/security";
 import { DEFAULT_GEOFENCE_RADIUS_METERS } from "@/lib/geo-fence";
+import {
+  describeSessionScheduleDiff,
+  sendSessionScheduleUpdateEmails,
+  sendSessionReminder,
+} from "@/lib/resend-service";
 
 /** Parses and clamps a coach-supplied geofence radius to a sane 25-250 m range. */
 function clampGeofenceRadius(raw: string | null | undefined): number {
@@ -153,6 +158,14 @@ export async function updateSessionAction(id: string, formData: FormData) {
     return { success: false, error: "Session not found." };
   }
 
+  const previousSnapshot = {
+    title: existing.title,
+    date: existing.date,
+    start_time: existing.start_time,
+    end_time: existing.end_time,
+    location: existing.location,
+  };
+
   const title = sanitizeString(formData.get("title") as string, 120) || existing.title;
   const date = (formData.get("date") as string)?.trim() || existing.date;
   const start_time = (formData.get("start_time") as string)?.trim() || existing.start_time;
@@ -161,16 +174,39 @@ export async function updateSessionAction(id: string, formData: FormData) {
   const notes = formData.has("notes")
     ? sanitizeString(formData.get("notes") as string, 500) || null
     : existing.notes;
+  const changeReason = formData.has("change_reason")
+    ? sanitizeString(formData.get("change_reason") as string, 240) || null
+    : null;
+  const forceNotify =
+    formData.get("notify_swimmers") === "on" || formData.get("notify_swimmers") === "true";
 
   const rawLat = formData.get("latitude") as string;
   const rawLng = formData.get("longitude") as string;
   const rawRadius = formData.get("geofence_radius") as string;
+  const rawVenueId = formData.has("venue_id")
+    ? sanitizeString((formData.get("venue_id") as string) || "", 80) || null
+    : existing.venue_id ?? null;
+  const saveAsVenue =
+    formData.get("save_as_venue") === "on" || formData.get("save_as_venue") === "true";
+
   const latitude = rawLat && !isNaN(parseFloat(rawLat)) ? parseFloat(rawLat) : existing.latitude;
   const longitude =
     rawLng && !isNaN(parseFloat(rawLng)) ? parseFloat(rawLng) : existing.longitude;
   const geofence_radius = rawRadius
     ? clampGeofenceRadius(rawRadius)
     : existing.geofence_radius ?? DEFAULT_GEOFENCE_RADIUS_METERS;
+
+  let resolvedVenueId = rawVenueId;
+  if (saveAsVenue && latitude != null && longitude != null) {
+    const saved = DataStore.ensureVenueSaved({
+      name: location,
+      latitude,
+      longitude,
+      radius_meters: geofence_radius,
+    });
+    resolvedVenueId = saved.id;
+    await SupabaseDB.syncVenues(DataStore.getSavedVenues());
+  }
 
   const session = DataStore.updateSession(id, {
     title,
@@ -179,6 +215,7 @@ export async function updateSessionAction(id: string, formData: FormData) {
     end_time,
     location,
     notes,
+    venue_id: resolvedVenueId,
     latitude,
     longitude,
     geofence_radius,
@@ -188,14 +225,49 @@ export async function updateSessionAction(id: string, formData: FormData) {
     await SupabaseDB.upsertSession(session);
   }
 
+  // Automatically dispatch "Schedule Updated" emails if reminders were already sent for this session
+  // (or if the coach explicitly checked "Notify squad by email")
+  let emailsSentCount = 0;
+  let changeSummary = "";
+  let autoNotified = false;
+
+  if (session && session.status === "scheduled" && !session.is_finalized) {
+    const diff = describeSessionScheduleDiff(previousSnapshot, session, changeReason);
+    const hadPriorEmailsSent = DataStore.hasSessionHadRemindersSent(id);
+    changeSummary = diff.summary;
+
+    if ((diff.hasScheduleChange && hadPriorEmailsSent) || forceNotify) {
+      autoNotified = true;
+      try {
+        const emailRes = await sendSessionScheduleUpdateEmails({
+          session,
+          previousSession: previousSnapshot,
+          customReason: changeReason,
+        });
+        emailsSentCount = emailRes.sentCount;
+        changeSummary = emailRes.changeSummary;
+      } catch (err) {
+        console.error("[updateSessionAction] Schedule update email dispatch failed:", err);
+      }
+    }
+  }
+
   revalidatePath("/sessions");
   revalidatePath(`/sessions/${id}`);
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
   revalidatePath("/attendance");
+  revalidatePath("/reminders");
   revalidatePath("/portal");
 
-  return { success: true, session };
+  return {
+    success: true,
+    session,
+    venues: DataStore.getSavedVenues(),
+    emailsSentCount,
+    changeSummary,
+    autoNotified,
+  };
 }
 
 /**
@@ -252,6 +324,14 @@ export async function updateSessionLocationAction(
       await SupabaseDB.syncVenues(DataStore.getSavedVenues());
     }
 
+    const previousSnapshot = {
+      title: existing.title,
+      date: existing.date,
+      start_time: existing.start_time,
+      end_time: existing.end_time,
+      location: existing.location,
+    };
+
     const session = DataStore.updateSession(id, {
       location,
       venue_id: resolvedVenueId,
@@ -262,6 +342,26 @@ export async function updateSessionLocationAction(
 
     if (session) {
       await SupabaseDB.upsertSession(session);
+    }
+
+    // If reminder emails were already sent for this session and the pool location changed, auto-send update email
+    let emailsSentCount = 0;
+    if (
+      session &&
+      session.status === "scheduled" &&
+      !session.is_finalized &&
+      previousSnapshot.location.trim() !== session.location.trim() &&
+      DataStore.hasSessionHadRemindersSent(id)
+    ) {
+      try {
+        const emailRes = await sendSessionScheduleUpdateEmails({
+          session,
+          previousSession: previousSnapshot,
+        });
+        emailsSentCount = emailRes.sentCount;
+      } catch (err) {
+        console.error("[updateSessionLocationAction] Schedule update email failed:", err);
+      }
     }
 
     let seriesUpdatedCount = 0;
@@ -301,6 +401,7 @@ export async function updateSessionLocationAction(
       session,
       venues: DataStore.getSavedVenues(),
       seriesUpdatedCount,
+      emailsSentCount,
     };
   } catch (err) {
     console.error("[updateSessionLocationAction] Error:", err);
@@ -341,6 +442,7 @@ export async function deleteSessionAction(id: string) {
 export async function cancelSessionAction(id: string) {
   await requireAdminSession();
   await DataStore.syncFromSupabase();
+  const hadPriorEmailsSent = DataStore.hasSessionHadRemindersSent(id);
   const session = DataStore.cancelSession(id);
 
   const supabase = getSupabaseAdminClient();
@@ -354,12 +456,35 @@ export async function cancelSessionAction(id: string) {
 
   if (session) {
     await SupabaseDB.upsertSession(session);
+
+    // If reminders had already been sent for this session, automatically send cancellation notice emails
+    if (hadPriorEmailsSent) {
+      const activeSwimmers = DataStore.getSwimmers({ status: "active" }).filter(
+        (s) =>
+          s.email &&
+          s.email.includes("@") &&
+          s.reminder_preferences?.email_reminders_enabled !== false
+      );
+      for (const swimmer of activeSwimmers) {
+        try {
+          await sendSessionReminder({
+            session,
+            swimmer,
+            reminderType: "cancelled",
+            customMessage: "This scheduled practice has been cancelled by the Squad Coach.",
+          });
+        } catch (err) {
+          console.error("[cancelSessionAction] Cancellation email failed:", err);
+        }
+      }
+    }
   }
 
   revalidatePath("/sessions");
   revalidatePath(`/sessions/${id}`);
   revalidatePath("/calendar");
   revalidatePath("/dashboard");
+  revalidatePath("/reminders");
   return { success: true };
 }
 

@@ -11,9 +11,16 @@ import {
   Hr,
   Link,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface UpcomingSessionEmailProps {
   swimmerName?: string;
+  fullName?: string;
+  nickname?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  personaTitle?: string | null;
+  personaEmoji?: string | null;
   sessionTitle?: string;
   dateStr?: string;
   timeStr?: string;
@@ -25,6 +32,12 @@ interface UpcomingSessionEmailProps {
 
 export default function UpcomingSessionEmail({
   swimmerName = "Swimmer",
+  fullName,
+  nickname,
+  avatarUrl,
+  avatarColor = "ocean",
+  personaTitle = "Squad Athlete Pass",
+  personaEmoji = "🏊",
   sessionTitle = "Saturday Morning Endurance Squad",
   dateStr = "Saturday, November 7, 2026",
   timeStr = "06:30 AM – 08:00 AM",
@@ -48,6 +61,17 @@ export default function UpcomingSessionEmail({
           {/* Main Card */}
           <Section style={cardStyle}>
             <Heading style={headingStyle}>Upcoming Swimming Session</Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={fullName || swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle={personaTitle}
+              personaEmoji={personaEmoji}
+              subtitle="Personal Practice Reminder"
+            />
+
             <Text style={greetingStyle}>Hi {swimmerName},</Text>
             <Text style={paragraphStyle}>
               {customMessage}

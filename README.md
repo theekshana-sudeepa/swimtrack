@@ -69,8 +69,8 @@ Every weekend sport crew knows the ritual: half the chat vows to hit the water o
 ### ⚡ Admin Aquatic Control Room
 - **Live Poolside Arrival Radar & Map Monitor (`/dashboard` & `/attendance`)**: Zero-refresh real-time dashboard panel polling `/api/live-attendance` every 4 seconds with an interactive Leaflet geofence map (Dark Tactical Radar & Daylight themes), live `#1..#N` arrival pins plotted at actual GPS distances, outer-perimeter en-route roll-call pins, a chronological **"Who Came & When"** arrival feed, synthesized Web Audio API arrival ringtones (*Aquatic Chime*, *Stadium Bell*, *Sonar Ping*), and an optional Web Speech API voice announcer.
 - **High-Speed Attendance Register**: Five distinct states (`Present`, `Late`, `Absent`, `Excused`, `Not Marked`), desktop keyboard shortcuts (`P`, `A`, `L`, `E`, `U`), bulk actions with confetti, optimistic UI with rollback, and full audit logging.
-- **Session Lifecycle & Recurrence**: Single and recurring weekly series generators, per-session pool pin overrides, finalize/reopen locks, `.ics` calendar export, quick session photo uploads, and safe cascade deletion.
-- **Automated Email Reminder Engine**: Seven responsive React Email templates dispatched via Resend with atomic claim keys, idempotency headers, consent checks, one-click opt-out, and daily Vercel Cron (`30 2 * * *` UTC).
+- **Session Lifecycle, Full Editing & Recurrence**: Single and recurring weekly series generators, full session editing modal (title, date, start/end time, venue/map pin, notes), per-session pool pin overrides, finalize/reopen locks, `.ics` calendar export, quick session photo uploads, and safe cascade deletion.
+- **Automated Email Reminder Engine with Personalized Athlete Photo Badges**: Seven responsive React Email templates dispatched via Resend — each featuring the recipient's **Profile Photo / Athlete Pass Badge** (`<EmailSwimmerProfileCard />` + `/api/swimmers/avatar/[id]` binary image proxy for 100% Gmail/Outlook compatibility) — with **automatic Schedule Update emails** (`SessionChangedEmail`) whenever a previously-emailed session's date, time, or pool location is modified, atomic claim keys, idempotency headers, consent checks, one-click opt-out, and daily Vercel Cron (`30 2 * * *` UTC).
 - **Mathematical Turnout Analytics**: Exact rate calculation `((Present + Late) / (Present + Late + Absent)) × 100` excluding `Excused`, `Not Marked`, and cancelled sessions, paired with chronological streaks and Recharts visualizations.
 
 ---
@@ -396,7 +396,7 @@ npm run lint
 # TypeScript strict typecheck
 npm run typecheck
 
-# Vitest unit & integration test suite (106 tests across 13 suites)
+# Vitest unit & integration test suite (108 tests across 13 suites)
 npm run test
 
 # Playwright E2E browser tests (Desktop & Mobile viewports)

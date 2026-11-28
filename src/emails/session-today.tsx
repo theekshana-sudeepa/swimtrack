@@ -10,21 +10,37 @@ import {
   Text,
   Link,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface SessionTodayEmailProps {
   swimmerName?: string;
+  fullName?: string;
+  nickname?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  personaTitle?: string | null;
+  personaEmoji?: string | null;
   sessionTitle?: string;
   timeStr?: string;
   location?: string;
   notes?: string;
+  portalUrl?: string;
+  optOutUrl?: string;
 }
 
 export default function SessionTodayEmail({
   swimmerName = "Swimmer",
+  fullName,
+  nickname,
+  avatarUrl,
+  avatarColor = "ocean",
+  personaTitle = "Squad Athlete Pass",
+  personaEmoji = "🏊",
   sessionTitle = "Wednesday Evening Technique Drills",
   timeStr = "06:30 PM",
   location = "Royal College Aquatic Complex, Colombo",
   notes = "Remember to hydrate well beforehand and arrive 10 minutes early for dynamic stretching.",
+  portalUrl,
 }: SessionTodayEmailProps) {
   return (
     <Html lang="en">
@@ -39,6 +55,17 @@ export default function SessionTodayEmail({
 
           <Section style={cardStyle}>
             <Heading style={headingStyle}>🏊 Swim Session Today!</Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={fullName || swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle={personaTitle}
+              personaEmoji={personaEmoji}
+              subtitle="Today's Poolside Check-In Pass"
+            />
+
             <Text style={greetingStyle}>Hi {swimmerName},</Text>
             <Text style={paragraphStyle}>
               We have a swimming session scheduled for <strong>today</strong>.

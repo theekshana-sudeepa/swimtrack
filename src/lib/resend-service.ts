@@ -3,7 +3,12 @@ import * as React from "react";
 import { Swimmer, SwimSession } from "@/types/database";
 import { DataStore } from "./data-store";
 import { ensureStrongSwimmerToken } from "./swimmer-token-service";
+import { getSwimmerSquadRank } from "./squad-ranks";
+import { formatTime } from "./utils";
 import UpcomingSessionEmail from "@/emails/upcoming-session";
+import SessionChangedEmail from "@/emails/session-changed";
+import SessionTodayEmail from "@/emails/session-today";
+import SessionCancelledEmail from "@/emails/session-cancelled";
 import WelcomeSwimmerEmail from "@/emails/welcome-swimmer";
 import SwimmerPassSetupEmail from "@/emails/swimmer-pass-setup";
 import AdminNewSwimmerAlertEmail from "@/emails/admin-new-swimmer-alert";
@@ -14,6 +19,37 @@ function getResendClient(): Resend | null {
     return null;
   }
   return new Resend(apiKey);
+}
+
+/**
+ * Resolves an email-client-safe HTTPS image URL for a swimmer's profile photo.
+ * Gmail and Outlook block inline `data:image/...;base64` URLs, so data URLs are served
+ * via our binary `/api/swimmers/avatar/[id]` endpoint.
+ */
+export function resolveEmailAvatarUrl(
+  swimmer: Pick<Swimmer, "id" | "avatar_url" | "avatar_updated_at">,
+  appUrl: string
+): string | null {
+  const raw = swimmer.avatar_url?.trim();
+  if (!raw) return null;
+  if (raw.startsWith("https://") || raw.startsWith("http://")) {
+    return raw;
+  }
+  if (raw.startsWith("data:image/")) {
+    const cleanBase = appUrl.replace(/\/$/, "");
+    const stamp = swimmer.avatar_updated_at
+      ? `?v=${encodeURIComponent(swimmer.avatar_updated_at)}`
+      : "";
+    return `${cleanBase}/api/swimmers/avatar/${encodeURIComponent(swimmer.id)}${stamp}`;
+  }
+  return null;
+}
+
+export interface ScheduleChangeDetails {
+  previousDateStr?: string;
+  previousTimeStr?: string;
+  previousLocation?: string;
+  changeNote?: string;
 }
 
 export interface SendReminderResult {
@@ -29,15 +65,26 @@ export async function sendSessionReminder({
   swimmer,
   reminderType = "upcoming",
   customMessage,
+  scheduleChangeDetails,
   isDryRun = false,
 }: {
   session: SwimSession;
   swimmer: Swimmer;
   reminderType?: "upcoming" | "today" | "changed" | "cancelled" | "manual";
   customMessage?: string;
+  scheduleChangeDetails?: ScheduleChangeDetails;
   isDryRun?: boolean;
 }): Promise<SendReminderResult> {
-  const claimKey = `${session.id}:${swimmer.id}:${reminderType}:${session.date}`;
+  // For "changed" notifications, fingerprint the new schedule so each genuine date/time/location edit dispatches a fresh update email
+  const scheduleStamp =
+    reminderType === "changed"
+      ? `${session.date}_${session.start_time}_${session.end_time}_${Buffer.from(
+          session.location || ""
+        )
+          .toString("base64")
+          .slice(0, 8)}`
+      : session.date;
+  const claimKey = `${session.id}:${swimmer.id}:${reminderType}:${scheduleStamp}`;
 
   // 1. Consent and validity check
   if (!swimmer.email || !swimmer.email.includes("@")) {
@@ -110,24 +157,94 @@ export async function sendSessionReminder({
     };
   }
 
+  const rank = getSwimmerSquadRank(swimmer.attendance_stats);
+  const avatarUrl = resolveEmailAvatarUrl(swimmer, appUrl);
+  const formattedTimeRange = `${formatTime(session.start_time)} – ${formatTime(session.end_time)}`;
+
   // Live Resend API call with React Email
   try {
-    const emailElement = React.createElement(UpcomingSessionEmail, {
-      swimmerName: swimmer.nickname || swimmer.full_name,
-      sessionTitle: session.title,
-      dateStr: session.date,
-      timeStr: `${session.start_time} - ${session.end_time}`,
-      location: session.location,
-      customMessage: customMessage || undefined,
-      portalUrl,
-      optOutUrl,
-    });
+    let emailElement: React.ReactElement;
+    let subject: string;
+
+    if (reminderType === "changed") {
+      emailElement = React.createElement(SessionChangedEmail, {
+        swimmerName: swimmer.full_name,
+        nickname: swimmer.nickname || null,
+        avatarUrl,
+        avatarColor: swimmer.avatar_color || "ocean",
+        personaTitle: rank.title,
+        personaEmoji: rank.emoji,
+        sessionTitle: session.title,
+        newDateStr: session.date,
+        newTimeStr: formattedTimeRange,
+        newLocation: session.location,
+        previousDateStr: scheduleChangeDetails?.previousDateStr,
+        previousTimeStr: scheduleChangeDetails?.previousTimeStr,
+        previousLocation: scheduleChangeDetails?.previousLocation,
+        changeNote:
+          scheduleChangeDetails?.changeNote ||
+          customMessage ||
+          "Session schedule details were updated by the Squad Coach.",
+        portalUrl,
+        optOutUrl,
+      });
+      subject = `🔄 Schedule Updated: ${session.title} (${session.date})`;
+    } else if (reminderType === "today") {
+      emailElement = React.createElement(SessionTodayEmail, {
+        swimmerName: swimmer.nickname || swimmer.full_name,
+        fullName: swimmer.full_name,
+        nickname: swimmer.nickname || null,
+        avatarUrl,
+        avatarColor: swimmer.avatar_color || "ocean",
+        personaTitle: rank.title,
+        personaEmoji: rank.emoji,
+        sessionTitle: session.title,
+        timeStr: formattedTimeRange,
+        location: session.location,
+        notes: session.notes || customMessage || undefined,
+        portalUrl,
+        optOutUrl,
+      });
+      subject = `🏊 Swim Today: ${session.title} (${formattedTimeRange})`;
+    } else if (reminderType === "cancelled") {
+      emailElement = React.createElement(SessionCancelledEmail, {
+        swimmerName: swimmer.nickname || swimmer.full_name,
+        fullName: swimmer.full_name,
+        nickname: swimmer.nickname || null,
+        avatarUrl,
+        avatarColor: swimmer.avatar_color || "ocean",
+        personaTitle: rank.title,
+        personaEmoji: rank.emoji,
+        sessionTitle: session.title,
+        dateStr: session.date,
+        cancelReason: customMessage || session.notes || undefined,
+      });
+      subject = `⚠️ Session Cancelled: ${session.title} (${session.date})`;
+    } else {
+      emailElement = React.createElement(UpcomingSessionEmail, {
+        swimmerName: swimmer.nickname || swimmer.full_name,
+        fullName: swimmer.full_name,
+        nickname: swimmer.nickname || null,
+        avatarUrl,
+        avatarColor: swimmer.avatar_color || "ocean",
+        personaTitle: rank.title,
+        personaEmoji: rank.emoji,
+        sessionTitle: session.title,
+        dateStr: session.date,
+        timeStr: formattedTimeRange,
+        location: session.location,
+        customMessage: customMessage || undefined,
+        portalUrl,
+        optOutUrl,
+      });
+      subject = `🏊 Reminder: ${session.title} (${session.date})`;
+    }
 
     const { data, error } = await resend.emails.send(
       {
         from: fromEmail,
         to: [swimmer.email],
-        subject: `🏊 Reminder: ${session.title} (${session.date})`,
+        subject,
         react: emailElement,
         headers: {
           "X-Entity-Ref-ID": claimKey,
@@ -245,6 +362,8 @@ export async function sendWelcomeEmail({
     const emailElement = React.createElement(WelcomeSwimmerEmail, {
       swimmerName: swimmer.full_name,
       nickname: swimmer.nickname || undefined,
+      avatarUrl: resolveEmailAvatarUrl(swimmer, appUrl),
+      avatarColor: swimmer.avatar_color || "ocean",
       optOutUrl,
       portalUrl,
     });
@@ -348,9 +467,14 @@ export async function sendSwimmerPassSetupEmail({
   }
 
   try {
+    const rank = getSwimmerSquadRank(swimmer.attendance_stats);
     const emailElement = React.createElement(SwimmerPassSetupEmail, {
       swimmerName: swimmer.full_name,
       nickname: swimmer.nickname || undefined,
+      avatarUrl: resolveEmailAvatarUrl(swimmer, appUrl),
+      avatarColor: swimmer.avatar_color || "ocean",
+      personaTitle: rank.title,
+      personaEmoji: rank.emoji,
       optOutUrl,
       portalUrl,
     });
@@ -469,6 +593,8 @@ export async function sendAdminNewSwimmerAlert({
     const emailElement = React.createElement(AdminNewSwimmerAlertEmail, {
       swimmerName: swimmer.full_name,
       nickname: swimmer.nickname || undefined,
+      avatarUrl: resolveEmailAvatarUrl(swimmer, appUrl),
+      avatarColor: swimmer.avatar_color || "ocean",
       email: swimmer.email || undefined,
       phone: swimmer.phone || undefined,
       enrolledAt,
@@ -597,4 +723,97 @@ export async function sendCoachExcuseNotice({
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Failed to send notice." };
   }
+}
+
+/**
+ * Computes human-readable schedule change diff between two session versions
+ * and dispatches `SessionChangedEmail` to all eligible squad swimmers.
+ */
+export function describeSessionScheduleDiff(
+  previous: Pick<SwimSession, "title" | "date" | "start_time" | "end_time" | "location">,
+  updated: Pick<SwimSession, "title" | "date" | "start_time" | "end_time" | "location">,
+  customReason?: string | null
+): { hasScheduleChange: boolean; summary: string } {
+  const changes: string[] = [];
+
+  if (previous.date !== updated.date) {
+    changes.push(`Date moved from ${previous.date} to ${updated.date}`);
+  }
+
+  const prevTime = `${formatTime(previous.start_time)} – ${formatTime(previous.end_time)}`;
+  const nextTime = `${formatTime(updated.start_time)} – ${formatTime(updated.end_time)}`;
+  if (prevTime !== nextTime) {
+    changes.push(`Time updated from ${prevTime} to ${nextTime}`);
+  }
+
+  if (previous.location.trim() !== updated.location.trim()) {
+    changes.push(`Pool location changed from ${previous.location} to ${updated.location}`);
+  }
+
+  if (previous.title.trim() !== updated.title.trim()) {
+    changes.push(`Session renamed to "${updated.title}"`);
+  }
+
+  const hasScheduleChange = changes.length > 0;
+  const parts = [...changes];
+  if (customReason && customReason.trim()) {
+    parts.push(customReason.trim());
+  }
+
+  return {
+    hasScheduleChange,
+    summary: parts.join(" • ") || "Session details updated by Squad Coach.",
+  };
+}
+
+export async function sendSessionScheduleUpdateEmails({
+  session,
+  previousSession,
+  customReason,
+}: {
+  session: SwimSession;
+  previousSession: Pick<SwimSession, "title" | "date" | "start_time" | "end_time" | "location">;
+  customReason?: string | null;
+}): Promise<{
+  sentCount: number;
+  totalEligible: number;
+  changeSummary: string;
+  results: SendReminderResult[];
+}> {
+  const diff = describeSessionScheduleDiff(previousSession, session, customReason);
+  const activeSwimmers = DataStore.getSwimmers({ status: "active" }).filter(
+    (s) =>
+      s.email &&
+      s.email.includes("@") &&
+      s.reminder_preferences?.email_reminders_enabled !== false
+  );
+
+  const prevTimeStr = `${formatTime(previousSession.start_time)} – ${formatTime(
+    previousSession.end_time
+  )}`;
+
+  const results: SendReminderResult[] = [];
+  for (const swimmer of activeSwimmers) {
+    const res = await sendSessionReminder({
+      session,
+      swimmer,
+      reminderType: "changed",
+      customMessage: diff.summary,
+      scheduleChangeDetails: {
+        previousDateStr: previousSession.date,
+        previousTimeStr: prevTimeStr,
+        previousLocation: previousSession.location,
+        changeNote: diff.summary,
+      },
+    });
+    results.push(res);
+  }
+
+  const sentCount = results.filter((r) => r.status === "sent").length;
+  return {
+    sentCount,
+    totalEligible: activeSwimmers.length,
+    changeSummary: diff.summary,
+    results,
+  };
 }

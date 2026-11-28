@@ -11,10 +11,13 @@ import {
   Hr,
   Link,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface AdminNewSwimmerAlertEmailProps {
   swimmerName?: string;
   nickname?: string;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
   email?: string;
   phone?: string;
   enrolledAt?: string;
@@ -25,6 +28,8 @@ interface AdminNewSwimmerAlertEmailProps {
 export default function AdminNewSwimmerAlertEmail({
   swimmerName = "Kasun Perera",
   nickname = "Snooze Captain",
+  avatarUrl,
+  avatarColor = "ocean",
   email = "kasun@example.test",
   phone = "+94 77 123 4567",
   enrolledAt = new Date().toLocaleString("en-US", { timeZone: "Asia/Colombo" }),
@@ -48,6 +53,17 @@ export default function AdminNewSwimmerAlertEmail({
           {/* Main Card */}
           <Section style={cardStyle}>
             <Heading style={headingStyle}>New Swimmer Enrolled! 🏊‍♂️</Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle="Eager Cadet"
+              personaEmoji="🏊"
+              subtitle={`Enrolled ${enrolledAt}`}
+            />
+
             <Text style={paragraphStyle}>
               A new squad member has self-registered via your squad invite link and is now on your attendance register.
             </Text>

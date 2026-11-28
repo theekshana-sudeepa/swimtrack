@@ -1479,6 +1479,17 @@ export const DataStore = {
     return store.reminders.slice(0, limit);
   },
 
+  /**
+   * Returns true if at least one reminder email has already been sent for the given session.
+   * Used to automatically trigger a "Schedule Updated" email when session date/time/location is edited.
+   */
+  hasSessionHadRemindersSent(sessionId: string): boolean {
+    if (!sessionId) return false;
+    return store.reminders.some(
+      (r) => r.session_id === sessionId && r.status === "sent"
+    );
+  },
+
   // ---------------------------------------------------------------------------
   // Analytics & Aggregates
   // ---------------------------------------------------------------------------

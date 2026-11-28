@@ -13,10 +13,15 @@ import {
   Hr,
   Link,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface SwimmerPassSetupEmailProps {
   swimmerName?: string;
   nickname?: string;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  personaTitle?: string | null;
+  personaEmoji?: string | null;
   portalUrl?: string;
   optOutUrl?: string;
 }
@@ -24,6 +29,10 @@ interface SwimmerPassSetupEmailProps {
 export default function SwimmerPassSetupEmail({
   swimmerName = "Swimmer",
   nickname,
+  avatarUrl,
+  avatarColor = "ocean",
+  personaTitle = "Squad Athlete Pass",
+  personaEmoji = "🏊",
   portalUrl = "https://swimtrack.example.com/portal",
   optOutUrl = "https://swimtrack.example.com/reminders/opt-out",
 }: SwimmerPassSetupEmailProps) {
@@ -52,6 +61,17 @@ export default function SwimmerPassSetupEmail({
             <Heading as="h1" style={headingStyle}>
               Your Swimmer Pass &amp; Poolside Check-In Guide 🏊
             </Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle={personaTitle}
+              personaEmoji={personaEmoji}
+              subtitle="PIN-Protected Personal Swimmer Pass"
+            />
+
             <Text style={greetingStyle}>Hey {displayName},</Text>
             <Text style={paragraphStyle}>
               We&apos;ve upgraded <strong>SwimTrack</strong> to keep squad attendance 100% fair and

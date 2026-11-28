@@ -19,6 +19,8 @@ import {
   Unlock,
   Trash2,
   Star,
+  Edit2,
+  Mail,
 } from "lucide-react";
 import { SwimSession, PoolVenue } from "@/types/database";
 import dynamic from "next/dynamic";
@@ -31,6 +33,7 @@ const MapLocationPickerModal = dynamic(
 import {
   createSessionAction,
   createSeriesAction,
+  updateSessionAction,
   cancelSessionAction,
   finalizeSessionAction,
   reopenSessionAction,
@@ -78,6 +81,60 @@ export function SessionListClient({
   const [sessionToEditLocation, setSessionToEditLocation] = React.useState<SwimSession | null>(
     null
   );
+  const [sessionToEdit, setSessionToEdit] = React.useState<SwimSession | null>(null);
+  const [isUpdatingSession, setIsUpdatingSession] = React.useState(false);
+
+  function openEditSessionModal(session: SwimSession) {
+    const venue = getSessionVenueCoordinates(session, venues);
+    setSelectedGeo({
+      name: session.location || venue.name,
+      latitude: session.latitude ?? venue.latitude,
+      longitude: session.longitude ?? venue.longitude,
+      radiusMeters: session.geofence_radius ?? venue.radiusMeters,
+      venueId: session.venue_id ?? null,
+      saveAsVenue: false,
+      hasVerifiedPin: true,
+    });
+    setSessionToEdit(session);
+  }
+
+  async function handleUpdateSession(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!sessionToEdit || isUpdatingSession) return;
+    setIsUpdatingSession(true);
+
+    try {
+      const formData = new FormData(e.currentTarget);
+      const res = await updateSessionAction(sessionToEdit.id, formData);
+      if (!res.success || !res.session) {
+        toast.error(res.error || "Could not update session details.");
+        return;
+      }
+
+      if (res.venues) setVenues(res.venues);
+      setSessions((prev) =>
+        prev.map((s) => (s.id === res.session!.id ? { ...s, ...res.session! } : s))
+      );
+
+      if (res.emailsSentCount && res.emailsSentCount > 0) {
+        toast.success(
+          `Session updated! 🔄 Schedule Update email automatically sent to ${res.emailsSentCount} squad swimmer${
+            res.emailsSentCount === 1 ? "" : "s"
+          }.`,
+          { duration: 5500 }
+        );
+      } else {
+        toast.success(`Session "${res.session.title}" updated!`);
+      }
+
+      setSessionToEdit(null);
+      router.refresh();
+    } catch {
+      toast.error("Failed to update session details.");
+    } finally {
+      setIsUpdatingSession(false);
+    }
+  }
 
   React.useEffect(() => {
     setVenues(savedVenues);
@@ -478,6 +535,16 @@ export function SessionListClient({
 
                   <button
                     type="button"
+                    onClick={() => openEditSessionModal(session)}
+                    title="Edit session date, time, title, location, or notes"
+                    className="px-3 py-2 rounded-xl border border-border bg-secondary/50 hover:bg-secondary text-foreground text-xs font-bold flex items-center gap-1.5 transition-all active:scale-95"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-aqua" />
+                    <span>Edit</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSessionToEditLocation(session)}
                     title="Change pool location & GPS pin on map"
                     className="p-2 rounded-xl border border-aqua/30 bg-aqua/10 hover:bg-aqua/20 text-aqua text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
@@ -531,6 +598,248 @@ export function SessionListClient({
           </div>
         )}
       </div>
+
+      {/* Edit Existing Session Details Modal (Date, Time, Title, Pool, Notes + Auto Update Email) */}
+      {sessionToEdit && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
+          <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl border border-aqua/35 bg-card p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-border">
+              <div>
+                <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                  <Edit2 className="w-4 h-4 text-aqua" />
+                  <span>Edit Swimming Session</span>
+                </h3>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Adjust session date, start/end time, venue, or training notes.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isUpdatingSession}
+                onClick={() => setSessionToEdit(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateSession} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-foreground mb-1">
+                  Session Title *
+                </label>
+                <input
+                  name="title"
+                  required
+                  defaultValue={sessionToEdit.title}
+                  className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-foreground mb-1">Date *</label>
+                <input
+                  name="date"
+                  type="date"
+                  required
+                  defaultValue={sessionToEdit.date}
+                  className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-foreground mb-1">
+                    Start Time *
+                  </label>
+                  <input
+                    name="start_time"
+                    type="time"
+                    required
+                    defaultValue={sessionToEdit.start_time.slice(0, 5)}
+                    className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua font-mono font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-foreground mb-1">
+                    End Time *
+                  </label>
+                  <input
+                    name="end_time"
+                    type="time"
+                    required
+                    defaultValue={sessionToEdit.end_time.slice(0, 5)}
+                    className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua font-mono font-semibold"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block font-semibold text-foreground">
+                    Pool / Venue Location *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowMapPicker(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-aqua hover:underline"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Select on Map</span>
+                  </button>
+                </div>
+                <input
+                  name="location"
+                  required
+                  value={selectedGeo.name}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const matchedVenueRecord = venues.find(
+                      (v) =>
+                        v.name.toLowerCase() === val.trim().toLowerCase() ||
+                        v.short_name.toLowerCase() === val.trim().toLowerCase()
+                    );
+                    const matched = matchKnownVenueByName(val, venues);
+                    setSelectedGeo((prev) => ({
+                      ...prev,
+                      name: val,
+                      venueId: matchedVenueRecord?.id ?? null,
+                      saveAsVenue: false,
+                      ...(matched
+                        ? {
+                            latitude: matched.latitude,
+                            longitude: matched.longitude,
+                            radiusMeters: matched.radiusMeters,
+                            hasVerifiedPin: true,
+                          }
+                        : {
+                            hasVerifiedPin: false,
+                          }),
+                    }));
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                />
+
+                {selectedGeo.hasVerifiedPin && (
+                  <>
+                    <input type="hidden" name="latitude" value={selectedGeo.latitude} />
+                    <input type="hidden" name="longitude" value={selectedGeo.longitude} />
+                  </>
+                )}
+                <input type="hidden" name="geofence_radius" value={selectedGeo.radiusMeters} />
+                {selectedGeo.venueId && (
+                  <input type="hidden" name="venue_id" value={selectedGeo.venueId} />
+                )}
+                {selectedGeo.saveAsVenue && (
+                  <input type="hidden" name="save_as_venue" value="true" />
+                )}
+
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {quickVenueList.map((venue) => (
+                    <button
+                      key={venue.key}
+                      type="button"
+                      onClick={() =>
+                        setSelectedGeo({
+                          name: venue.name,
+                          latitude: venue.latitude,
+                          longitude: venue.longitude,
+                          radiusMeters: venue.radiusMeters,
+                          venueId: venue.id ?? null,
+                          saveAsVenue: false,
+                          hasVerifiedPin: true,
+                        })
+                      }
+                      className={cn(
+                        "px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-all inline-flex items-center gap-1",
+                        selectedGeo.hasVerifiedPin &&
+                          Math.abs(selectedGeo.latitude - venue.latitude) < 0.00025 &&
+                          Math.abs(selectedGeo.longitude - venue.longitude) < 0.00025
+                          ? "bg-aqua/20 text-aqua border-aqua/40"
+                          : "bg-secondary/40 text-muted-foreground border-border hover:text-foreground"
+                      )}
+                    >
+                      {venue.isDefault && (
+                        <Star className="w-2.5 h-2.5 text-amber-400 fill-amber-400 shrink-0" />
+                      )}
+                      <span>
+                        {venue.shortName} ({venue.radiusMeters}m)
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-foreground mb-1">
+                  Session Notes (Optional)
+                </label>
+                <textarea
+                  name="notes"
+                  rows={2}
+                  defaultValue={sessionToEdit.notes || ""}
+                  placeholder="e.g. Aerobic endurance ladder, sprint drills..."
+                  className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-foreground mb-1">
+                  Update Reason for Squad Email (Optional)
+                </label>
+                <input
+                  name="change_reason"
+                  placeholder="e.g. Delayed by 30 mins due to pool lane maintenance"
+                  className="w-full p-2.5 rounded-xl border border-border bg-secondary/40 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-aqua"
+                />
+              </div>
+
+              {/* Automatic Schedule-Update Email Callout & Override Checkbox */}
+              <div className="p-3 rounded-xl border border-aqua/30 bg-aqua/5 space-y-2">
+                <div className="flex items-start gap-2 text-[11px] text-muted-foreground leading-snug">
+                  <Mail className="w-4 h-4 text-aqua shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-foreground">Smart Auto-Email:</strong> If reminders were
+                    already sent for this session, changing the{" "}
+                    <strong className="text-foreground">Date, Time, or Location</strong>{" "}
+                    automatically sends an updated schedule email (with each swimmer&apos;s profile
+                    photo) to the squad.
+                  </span>
+                </div>
+
+                <label className="flex items-center gap-2 pt-1 cursor-pointer text-[11px] font-semibold text-foreground">
+                  <input
+                    type="checkbox"
+                    name="notify_swimmers"
+                    className="rounded border-border text-aqua focus:ring-aqua"
+                  />
+                  <span>
+                    Also send Schedule Update email now (even if no prior reminder was sent)
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  disabled={isUpdatingSession}
+                  onClick={() => setSessionToEdit(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground hover:text-foreground"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingSession}
+                  className="px-4 py-2 rounded-xl bg-aqua hover:bg-aqua-hover text-ocean-950 font-bold text-xs disabled:opacity-50"
+                >
+                  {isUpdatingSession ? "Saving & Notifying..." : "Save Session Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Single Session Modal */}
       {showCreateSingleModal && (

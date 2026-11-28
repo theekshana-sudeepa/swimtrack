@@ -9,9 +9,16 @@ import {
   Heading,
   Text,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface SessionCancelledEmailProps {
   swimmerName?: string;
+  fullName?: string;
+  nickname?: string | null;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
+  personaTitle?: string | null;
+  personaEmoji?: string | null;
   sessionTitle?: string;
   dateStr?: string;
   cancelReason?: string;
@@ -19,6 +26,12 @@ interface SessionCancelledEmailProps {
 
 export default function SessionCancelledEmail({
   swimmerName = "Swimmer",
+  fullName,
+  nickname,
+  avatarUrl,
+  avatarColor = "ocean",
+  personaTitle = "Squad Athlete Pass",
+  personaEmoji = "🏊",
   sessionTitle = "Wednesday Evening Technique Drills",
   dateStr = "Wednesday, November 4, 2026",
   cancelReason = "Adverse weather and thunderstorm warning in Colombo.",
@@ -36,6 +49,17 @@ export default function SessionCancelledEmail({
 
           <Section style={cardStyle}>
             <Heading style={headingStyle}>Session Cancelled</Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={fullName || swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle={personaTitle}
+              personaEmoji={personaEmoji}
+              subtitle="Practice Cancellation Alert"
+            />
+
             <Text style={greetingStyle}>Hi {swimmerName},</Text>
             <Text style={paragraphStyle}>
               Please note that the following swimming session has been <strong>cancelled</strong>:

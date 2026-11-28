@@ -25,6 +25,7 @@ import {
   sendTestAdminAlertAction,
 } from "@/actions/reminder-actions";
 import { formatTime, cn } from "@/lib/utils";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { toast } from "sonner";
 
 interface ReminderClientProps {
@@ -478,6 +479,36 @@ export function ReminderClient({
                 The Aquatic Control Room
               </div>
             </div>
+
+            {/* Personalized Swimmer Athlete Header inside Email Preview */}
+            {(() => {
+              const previewSwimmer = eligibleSwimmers[0] || swimmers[0];
+              return (
+                <div className="bg-[#071B2B] p-3 rounded-xl border border-[#173b54] flex items-center gap-3 text-white">
+                  <SwimmerAvatar
+                    name={previewSwimmer?.full_name || "Kasun Perera"}
+                    nickname={previewSwimmer?.nickname || "Snooze Captain"}
+                    avatarUrl={previewSwimmer?.avatar_url}
+                    avatarColor={previewSwimmer?.avatar_color || "ocean"}
+                    size="lg"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-white truncate">
+                      {previewSwimmer?.full_name || "Kasun Perera"}
+                      {previewSwimmer?.nickname ? (
+                        <span className="text-aqua ml-1">
+                          &ldquo;{previewSwimmer.nickname}&rdquo;
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-aqua/15 border border-seafoam/35 text-seafoam text-[10px] font-bold mt-0.5">
+                      <span>🏊</span>
+                      <span>Squad Athlete Pass &bull; Personalized Photo Email</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Email Card Body */}
             {testTemplate === "pass-setup" ? (

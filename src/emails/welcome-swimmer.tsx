@@ -11,10 +11,13 @@ import {
   Hr,
   Link,
 } from "@react-email/components";
+import { EmailSwimmerProfileCard } from "./email-swimmer-profile-card";
 
 interface WelcomeSwimmerEmailProps {
   swimmerName?: string;
   nickname?: string;
+  avatarUrl?: string | null;
+  avatarColor?: string | null;
   optOutUrl?: string;
   portalUrl?: string;
 }
@@ -22,6 +25,8 @@ interface WelcomeSwimmerEmailProps {
 export default function WelcomeSwimmerEmail({
   swimmerName = "Swimmer",
   nickname,
+  avatarUrl,
+  avatarColor = "ocean",
   optOutUrl = "https://swimtrack.app/reminders/opt-out",
   portalUrl = "https://swimtrack.app/portal",
 }: WelcomeSwimmerEmailProps) {
@@ -42,6 +47,17 @@ export default function WelcomeSwimmerEmail({
           {/* Main Card */}
           <Section style={cardStyle}>
             <Heading style={headingStyle}>Welcome to the Squad! 🌊</Heading>
+
+            <EmailSwimmerProfileCard
+              swimmerName={swimmerName}
+              nickname={nickname}
+              avatarUrl={avatarUrl}
+              avatarColor={avatarColor}
+              personaTitle="Eager Cadet"
+              personaEmoji="🏊"
+              subtitle="Zero-Polla Status • Official Squad Member"
+            />
+
             <Text style={greetingStyle}>Hey {displayName},</Text>
             <Text style={paragraphStyle}>
               You have been successfully added to our swimming attendance register. You are now part
