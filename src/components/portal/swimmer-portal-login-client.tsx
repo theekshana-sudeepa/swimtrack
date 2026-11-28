@@ -17,8 +17,10 @@ import {
   KeyRound,
   CheckCircle2,
   AlertCircle,
-  Smartphone,
+  Flame,
+  Trophy,
 } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
 import { SwimTrackLogo } from "@/components/brand/logo";
 import {
   loginSwimmerWithPinAction,
@@ -37,6 +39,13 @@ export interface PortalSquadMember {
   avatar_color?: string;
   avatar_url?: string | null;
   hasPin: boolean;
+  rank?: number | null;
+  isTied?: boolean;
+  points?: number;
+  streak?: number;
+  personaTitle?: string;
+  personaEmoji?: string;
+  personaPillClass?: string;
 }
 
 export interface RememberedSwimmer {
@@ -46,6 +55,13 @@ export interface RememberedSwimmer {
   avatar_color?: string;
   avatar_url?: string | null;
   token: string;
+  rank?: number | null;
+  isTied?: boolean;
+  points?: number;
+  streak?: number;
+  personaTitle?: string;
+  personaEmoji?: string;
+  personaPillClass?: string;
 }
 
 interface SwimmerPortalLoginClientProps {
@@ -54,19 +70,33 @@ interface SwimmerPortalLoginClientProps {
   preselectedSwimmerId?: string | null;
 }
 
+interface UnlockedSplashState {
+  swimmer: PortalSquadMember | RememberedSwimmer;
+  token: string;
+  isFirstSetup?: boolean;
+  fadingOut: boolean;
+}
+
+function getTimeOfDayGreeting(): string {
+  const hr = new Date().getHours();
+  if (hr < 12) return "Good Morning";
+  if (hr < 17) return "Good Afternoon";
+  return "Good Evening";
+}
+
 export function SwimmerPortalLoginClient({
   initialMembers,
   rememberedSwimmer: initialRemembered,
   preselectedSwimmerId,
 }: SwimmerPortalLoginClientProps) {
   const router = useRouter();
-  const [members, setMembers] = React.useState<PortalSquadMember[]>(initialMembers);
+  const [members] = React.useState<PortalSquadMember[]>(initialMembers);
   const [remembered, setRemembered] = React.useState<RememberedSwimmer | null>(
     initialRemembered || null
   );
   const [search, setSearch] = React.useState("");
 
-  // Modal State
+  // PIN Modal State
   const [activeSwimmer, setActiveSwimmer] = React.useState<PortalSquadMember | null>(null);
   const [mode, setMode] = React.useState<"login" | "setup">("login");
   const [pinDigits, setPinDigits] = React.useState<string[]>(["", "", "", ""]);
@@ -75,9 +105,21 @@ export function SwimmerPortalLoginClient({
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  // Cinematic "Pass Unlocked" Profile Splash & Smooth Fade-Out State
+  const [unlockedSplash, setUnlockedSplash] = React.useState<UnlockedSplashState | null>(null);
+  const splashTimerRef = React.useRef<number | null>(null);
+  const navTimerRef = React.useRef<number | null>(null);
+
   // Refs for auto-focusing 4-digit PIN boxes
   const pinInputRefs = React.useRef<(HTMLInputElement | null)[]>([]);
   const confirmInputRefs = React.useRef<(HTMLInputElement | null)[]>([]);
+
+  React.useEffect(() => {
+    return () => {
+      if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+      if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+    };
+  }, []);
 
   // Filter squad members
   const filteredMembers = React.useMemo(() => {
@@ -89,6 +131,53 @@ export function SwimmerPortalLoginClient({
         (m.nickname && m.nickname.toLowerCase().includes(q))
     );
   }, [members, search]);
+
+  // Launch the Pass Unlocked Profile Splash Popup -> Fade-Out -> Navigate
+  const launchProfileSplashTransition = React.useCallback(
+    (
+      swimmer: PortalSquadMember | RememberedSwimmer,
+      token: string,
+      isFirstSetup = false
+    ) => {
+      setActiveSwimmer(null);
+      setIsSubmitting(false);
+      setUnlockedSplash({
+        swimmer,
+        token,
+        isFirstSetup,
+        fadingOut: false,
+      });
+
+      // Prefetch target profile route immediately while showing the welcome card
+      const targetUrl = `/portal/${encodeURIComponent(token)}`;
+      try {
+        router.prefetch(targetUrl);
+      } catch {
+        // ignore
+      }
+
+      if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+      if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+
+      // Start smooth fade-out after 850ms
+      splashTimerRef.current = window.setTimeout(() => {
+        setUnlockedSplash((prev) => (prev ? { ...prev, fadingOut: true } : null));
+      }, 850);
+
+      // Navigate into profile right as fade-out finishes (~1150ms total)
+      navTimerRef.current = window.setTimeout(() => {
+        router.push(targetUrl);
+      }, 1150);
+    },
+    [router]
+  );
+
+  function handleSkipSplashNow() {
+    if (!unlockedSplash) return;
+    if (splashTimerRef.current) window.clearTimeout(splashTimerRef.current);
+    if (navTimerRef.current) window.clearTimeout(navTimerRef.current);
+    router.push(`/portal/${encodeURIComponent(unlockedSplash.token)}`);
+  }
 
   // Open modal when tapping a squad member
   function handleSelectSwimmer(swimmer: PortalSquadMember) {
@@ -123,63 +212,11 @@ export function SwimmerPortalLoginClient({
     setErrorMessage(null);
   }
 
-  // Handle single digit PIN changes with auto-advancing focus
-  function handleDigitChange(
-    index: number,
-    value: string,
-    isConfirm = false
-  ) {
-    const digits = isConfirm ? [...confirmDigits] : [...pinDigits];
-    const refs = isConfirm ? confirmInputRefs : pinInputRefs;
-
-    // Filter to last entered digit
-    const cleaned = value.replace(/\D/g, "");
-    if (cleaned.length === 0) {
-      digits[index] = "";
-      if (isConfirm) setConfirmDigits(digits);
-      else setPinDigits(digits);
-      return;
-    }
-
-    // Support pasting 4 digits at once
-    if (cleaned.length >= 4) {
-      const four = cleaned.slice(0, 4).split("");
-      if (isConfirm) setConfirmDigits(four);
-      else setPinDigits(four);
-      refs.current[3]?.focus();
-      return;
-    }
-
-    digits[index] = cleaned[cleaned.length - 1];
-    if (isConfirm) setConfirmDigits(digits);
-    else setPinDigits(digits);
-
-    // Auto-advance to next box if available
-    if (index < 3 && cleaned.length > 0) {
-      refs.current[index + 1]?.focus();
-    }
-  }
-
-  function handleKeyDown(
-    e: React.KeyboardEvent<HTMLInputElement>,
-    index: number,
-    isConfirm = false
-  ) {
-    const digits = isConfirm ? confirmDigits : pinDigits;
-    const refs = isConfirm ? confirmInputRefs : pinInputRefs;
-
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
-      refs.current[index - 1]?.focus();
-    }
-  }
-
-  // Submit PIN verification or setup
-  async function handleSubmitPin(e: React.FormEvent) {
-    e.preventDefault();
+  // Execute PIN verification or setup
+  async function verifyOrSetupPin(pinToVerify: string, confirmToVerify?: string) {
     if (!activeSwimmer || isSubmitting) return;
 
-    const pin = pinDigits.join("");
-    if (pin.length !== 4) {
+    if (pinToVerify.length !== 4) {
       setErrorMessage("Please enter all 4 digits of your PIN.");
       return;
     }
@@ -189,27 +226,26 @@ export function SwimmerPortalLoginClient({
 
     try {
       if (mode === "setup") {
-        const confirmPin = confirmDigits.join("");
+        const confirmPin = confirmToVerify ?? confirmDigits.join("");
         if (confirmPin.length !== 4) {
           setErrorMessage("Please confirm all 4 digits of your PIN.");
           setIsSubmitting(false);
           return;
         }
 
-        if (pin !== confirmPin) {
+        if (pinToVerify !== confirmPin) {
           setErrorMessage("PINs do not match. Please re-enter identical 4-digit PINs.");
           setIsSubmitting(false);
           return;
         }
 
-        const res = await setupSwimmerPinAction(activeSwimmer.id, pin, confirmPin);
+        const res = await setupSwimmerPinAction(activeSwimmer.id, pinToVerify, confirmPin);
         if (!res.success || !res.token) {
           setErrorMessage(res.error || "Failed to configure PIN.");
           setIsSubmitting(false);
           return;
         }
 
-        // Celebrate setup!
         try {
           confetti({
             particleCount: 80,
@@ -226,11 +262,10 @@ export function SwimmerPortalLoginClient({
           // ignore
         }
 
-        toast.success(`Welcome to SwimTrack, ${res.swimmerName}! Security PIN created.`);
-        router.push(`/portal/${encodeURIComponent(res.token)}`);
+        launchProfileSplashTransition(activeSwimmer, res.token, true);
       } else {
         // Login mode
-        const res = await loginSwimmerWithPinAction(activeSwimmer.id, pin);
+        const res = await loginSwimmerWithPinAction(activeSwimmer.id, pinToVerify);
         if (!res.success || !res.token) {
           if (res.needsSetup) {
             setMode("setup");
@@ -240,7 +275,7 @@ export function SwimmerPortalLoginClient({
           }
           setErrorMessage(res.error || "Incorrect PIN. Please try again.");
           setIsSubmitting(false);
-          // Highlight and refocus PIN inputs
+          setPinDigits(["", "", "", ""]);
           pinInputRefs.current[0]?.focus();
           return;
         }
@@ -251,13 +286,84 @@ export function SwimmerPortalLoginClient({
           // ignore
         }
 
-        toast.success(`Access granted! Welcome, ${res.swimmerName}.`);
-        router.push(`/portal/${encodeURIComponent(res.token)}`);
+        launchProfileSplashTransition(activeSwimmer, res.token, false);
       }
-    } catch (err) {
+    } catch {
       setErrorMessage("An unexpected error occurred. Please try again.");
       setIsSubmitting(false);
     }
+  }
+
+  // Handle single digit PIN changes with auto-advancing focus & instant 4th-digit unlock
+  function handleDigitChange(
+    index: number,
+    value: string,
+    isConfirm = false
+  ) {
+    const digits = isConfirm ? [...confirmDigits] : [...pinDigits];
+    const refs = isConfirm ? confirmInputRefs : pinInputRefs;
+
+    const cleaned = value.replace(/\D/g, "");
+    if (cleaned.length === 0) {
+      digits[index] = "";
+      if (isConfirm) setConfirmDigits(digits);
+      else setPinDigits(digits);
+      return;
+    }
+
+    // Support pasting 4 digits at once
+    if (cleaned.length >= 4) {
+      const four = cleaned.slice(0, 4).split("");
+      if (isConfirm) {
+        setConfirmDigits(four);
+        refs.current[3]?.focus();
+      } else {
+        setPinDigits(four);
+        refs.current[3]?.focus();
+        if (mode === "login") {
+          void verifyOrSetupPin(four.join(""));
+        } else {
+          confirmInputRefs.current[0]?.focus();
+        }
+      }
+      return;
+    }
+
+    digits[index] = cleaned[cleaned.length - 1];
+    if (isConfirm) setConfirmDigits(digits);
+    else setPinDigits(digits);
+
+    if (index < 3 && cleaned.length > 0) {
+      refs.current[index + 1]?.focus();
+    } else if (index === 3 && cleaned.length > 0) {
+      const candidate = digits.join("");
+      if (candidate.length === 4) {
+        if (!isConfirm && mode === "login") {
+          // Auto-unlock immediately on 4th digit in login mode!
+          void verifyOrSetupPin(candidate);
+        } else if (!isConfirm && mode === "setup") {
+          confirmInputRefs.current[0]?.focus();
+        }
+      }
+    }
+  }
+
+  function handleKeyDown(
+    e: React.KeyboardEvent<HTMLInputElement>,
+    index: number,
+    isConfirm = false
+  ) {
+    const digits = isConfirm ? confirmDigits : pinDigits;
+    const refs = isConfirm ? confirmInputRefs : pinInputRefs;
+
+    if (e.key === "Backspace" && !digits[index] && index > 0) {
+      refs.current[index - 1]?.focus();
+    }
+  }
+
+  async function handleSubmitPin(e: React.FormEvent) {
+    e.preventDefault();
+    await verifyOrSetupPin(pinDigits.join(""), confirmDigits.join(""));
   }
 
   // Switch remembered swimmer on this device
@@ -271,7 +377,6 @@ export function SwimmerPortalLoginClient({
     setRemembered(null);
     toast.info("Swimmer profile disconnected from this browser.");
   }
-
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between selection:bg-aqua selection:text-ocean-950">
@@ -306,35 +411,56 @@ export function SwimmerPortalLoginClient({
           </h1>
 
           <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            Select your squad profile and enter your private 4-digit PIN. Only you can view your personal attendance rate, track your streak, and submit 1-tap RSVPs.
+            Select your squad profile and enter your private 4-digit PIN. Only you can view your personal attendance rate, track your streak, and check in poolside.
           </p>
         </div>
 
         {/* Quick Resume Card if this device already has an active session */}
         {remembered && (
-          <div className="p-4 sm:p-5 rounded-2xl border-2 border-aqua/40 bg-gradient-to-r from-aqua/10 via-card to-card shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200">
+          <div className="p-4 sm:p-5 rounded-3xl border-2 border-aqua/40 bg-gradient-to-r from-aqua/10 via-card to-card shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-in fade-in duration-200">
             <div className="flex items-center gap-3.5">
               <SwimmerAvatar
                 name={remembered.full_name}
                 nickname={remembered.nickname}
                 avatarUrl={remembered.avatar_url}
                 avatarColor={remembered.avatar_color}
-                size="lg"
+                size="xl"
               />
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-seafoam/20 text-seafoam border border-seafoam/40">
                     Saved on this device
                   </span>
+                  {remembered.personaTitle && (
+                    <span
+                      className={cn(
+                        "text-[10px] font-extrabold px-2 py-0.5 rounded-full border",
+                        remembered.personaPillClass || "bg-aqua/10 text-aqua border-aqua/30"
+                      )}
+                    >
+                      {remembered.personaEmoji} {remembered.personaTitle}
+                    </span>
+                  )}
                 </div>
-                <h3 className="text-base font-black text-foreground mt-0.5">
+                <h3 className="text-base sm:text-lg font-black text-foreground mt-1">
                   {remembered.nickname
                     ? `${remembered.full_name} ("${remembered.nickname}")`
                     : remembered.full_name}
                 </h3>
-                <p className="text-xs text-muted-foreground">
-                  Your private Swimmer Pass is ready to load.
-                </p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-0.5">
+                  {typeof remembered.rank === "number" && (
+                    <span className="font-mono font-bold text-aqua">
+                      Rank {remembered.isTied ? `=${remembered.rank}` : `#${remembered.rank}`} &bull;{" "}
+                      {remembered.points || 0} pts
+                    </span>
+                  )}
+                  {(remembered.streak || 0) > 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-amber-400 font-bold">
+                      <Flame className="w-3.5 h-3.5 fill-amber-400" />
+                      <span>{remembered.streak} streak</span>
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -351,8 +477,10 @@ export function SwimmerPortalLoginClient({
 
               <button
                 type="button"
-                onClick={() => router.push(`/portal/${encodeURIComponent(remembered.token)}`)}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-aqua to-seafoam text-ocean-950 font-black text-xs transition-all shadow-md hover:opacity-95 active:scale-95 flex items-center gap-1.5"
+                onClick={() =>
+                  launchProfileSplashTransition(remembered, remembered.token, false)
+                }
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-aqua to-seafoam text-ocean-950 font-black text-xs transition-all shadow-md hover:opacity-95 active:scale-95 flex items-center gap-1.5"
               >
                 <span>Open Pass</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -372,7 +500,7 @@ export function SwimmerPortalLoginClient({
                 </span>
               </h2>
               <p className="text-xs text-muted-foreground">
-                Tap your name below to unlock your pass.
+                Tap your profile below to enter your 4-digit PIN.
               </p>
             </div>
 
@@ -401,10 +529,6 @@ export function SwimmerPortalLoginClient({
           {/* Members Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {filteredMembers.map((swimmer) => {
-              const displayName = swimmer.nickname
-                ? `${swimmer.full_name}`
-                : swimmer.full_name;
-
               return (
                 <button
                   key={swimmer.id}
@@ -423,23 +547,30 @@ export function SwimmerPortalLoginClient({
                     />
                     <div className="min-w-0">
                       <div className="font-extrabold text-sm text-foreground truncate group-hover:text-aqua transition-colors">
-                        {displayName}
+                        {swimmer.full_name}
                       </div>
                       {swimmer.nickname && (
                         <div className="text-xs text-muted-foreground font-medium truncate">
                           &ldquo;{swimmer.nickname}&rdquo;
                         </div>
                       )}
-                      <div className="mt-1 flex items-center gap-1.5">
-                        {swimmer.hasPin ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-secondary/80 text-muted-foreground border border-border">
-                            <Lock className="w-2.5 h-2.5 text-aqua" />
-                            <span>PIN Protected</span>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {swimmer.personaTitle && (
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border",
+                              swimmer.personaPillClass ||
+                                "bg-secondary/80 text-muted-foreground border-border"
+                            )}
+                          >
+                            <span>{swimmer.personaEmoji}</span>
+                            <span className="truncate max-w-[105px]">{swimmer.personaTitle}</span>
                           </span>
-                        ) : (
+                        )}
+                        {!swimmer.hasPin && (
                           <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-seafoam/15 text-seafoam border border-seafoam/40 animate-pulse">
                             <Sparkles className="w-2.5 h-2.5" />
-                            <span>Set 4-Digit PIN</span>
+                            <span>New PIN</span>
                           </span>
                         )}
                       </div>
@@ -468,173 +599,362 @@ export function SwimmerPortalLoginClient({
         </div>
       </main>
 
-      {/* PIN Authentication & Setup Modal */}
-      {activeSwimmer && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-6 relative animate-in zoom-in-95 duration-150">
-            {/* Close Modal Button */}
-            <button
-              type="button"
-              disabled={isSubmitting}
-              onClick={handleCloseModal}
-              className="absolute top-5 right-5 text-muted-foreground hover:text-foreground p-1 rounded-lg hover:bg-secondary/60 transition-colors"
+      {/* PIN Authentication & Setup Modal (with Featured Swimmer Profile Card Header) */}
+      <AnimatePresence>
+        {activeSwimmer && (
+          <motion.div
+            key="pin-modal-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={handleCloseModal}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -8 }}
+              transition={{ type: "spring", stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-card border border-aqua/35 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-5 relative overflow-hidden"
             >
-              <X className="w-5 h-5" />
-            </button>
+              {/* Ambient Glow */}
+              <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-56 h-32 rounded-full bg-aqua/15 blur-3xl pointer-events-none" />
 
-            {/* Profile Header in Modal */}
-            <div className="flex items-center gap-3.5 pr-8">
-              <SwimmerAvatar
-                name={activeSwimmer.full_name}
-                nickname={activeSwimmer.nickname}
-                avatarUrl={activeSwimmer.avatar_url}
-                avatarColor={activeSwimmer.avatar_color}
-                size="xl"
-              />
-              <div>
-                <h3 className="text-lg font-black text-foreground">
-                  {activeSwimmer.nickname
-                    ? `${activeSwimmer.full_name} ("${activeSwimmer.nickname}")`
-                    : activeSwimmer.full_name}
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {mode === "setup"
-                    ? "✨ First-Time PIN Setup"
-                    : "🔒 Enter 4-Digit Security PIN"}
-                </p>
-              </div>
-            </div>
+              {/* Close Modal Button */}
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleCloseModal}
+                className="absolute top-4 right-4 z-10 text-muted-foreground hover:text-foreground p-1.5 rounded-xl hover:bg-secondary/60 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
 
-            {/* Description Text */}
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              {mode === "setup"
-                ? "Choose a personal 4-digit PIN for your swimmer pass. Once created, only you will be able to unlock your attendance and RSVP dashboard."
-                : "Enter your private 4-digit PIN to access your personal attendance records and upcoming squad practices."}
-            </p>
-
-            {/* Error Banner */}
-            {errorMessage && (
-              <div className="p-3 rounded-xl bg-coral/10 border border-coral/30 text-coral text-xs flex items-start gap-2 animate-in fade-in">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span className="font-medium leading-tight">{errorMessage}</span>
-              </div>
-            )}
-
-            {/* PIN Entry Form */}
-            <form onSubmit={handleSubmitPin} className="space-y-5">
-              {/* Primary PIN Digits */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <label className="font-bold text-foreground">
-                    {mode === "setup" ? "Choose 4-Digit PIN" : "Security PIN"}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setShowPin(!showPin)}
-                    className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 font-semibold"
-                  >
-                    {showPin ? (
-                      <>
-                        <EyeOff className="w-3 h-3 text-aqua" />
-                        <span>Hide digits</span>
-                      </>
-                    ) : (
-                      <>
-                        <Eye className="w-3 h-3 text-aqua" />
-                        <span>Show digits</span>
-                      </>
-                    )}
-                  </button>
+              {/* Featured Swimmer Athlete Profile Card inside PIN Panel */}
+              <div className="relative p-4 rounded-2xl border border-border/80 bg-gradient-to-b from-secondary/50 via-secondary/25 to-transparent flex flex-col items-center text-center space-y-2.5">
+                <div className="relative">
+                  <div className="absolute -inset-1 rounded-3xl bg-gradient-to-tr from-aqua/40 to-seafoam/40 blur-sm" />
+                  <SwimmerAvatar
+                    name={activeSwimmer.full_name}
+                    nickname={activeSwimmer.nickname}
+                    avatarUrl={activeSwimmer.avatar_url}
+                    avatarColor={activeSwimmer.avatar_color}
+                    size="2xl"
+                    className="relative ring-2 ring-aqua/50 shadow-xl"
+                  />
+                  <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-ocean-950 border-2 border-aqua text-aqua flex items-center justify-center shadow-md">
+                    <Lock className="w-3 h-3" />
+                  </span>
                 </div>
 
-                <div className="flex justify-center gap-3">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <input
-                      key={`pin-${idx}`}
-                      ref={(el) => {
-                        pinInputRefs.current[idx] = el;
-                      }}
-                      type={showPin ? "text" : "password"}
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      maxLength={1}
-                      autoComplete="off"
-                      value={pinDigits[idx]}
-                      onChange={(e) => handleDigitChange(idx, e.target.value, false)}
-                      onKeyDown={(e) => handleKeyDown(e, idx, false)}
+                <div className="space-y-0.5">
+                  <h3 className="text-lg sm:text-xl font-black text-foreground">
+                    {activeSwimmer.full_name}
+                  </h3>
+                  {activeSwimmer.nickname && (
+                    <p className="text-xs font-bold text-aqua">
+                      &ldquo;{activeSwimmer.nickname}&rdquo;
+                    </p>
+                  )}
+                </div>
+
+                {/* Live Persona, Rank, Points & Streak Strip */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-0.5">
+                  {activeSwimmer.personaTitle && (
+                    <span
                       className={cn(
-                        "w-12 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-aqua focus:bg-background",
-                        pinDigits[idx] ? "border-aqua bg-aqua/5" : "border-border"
+                        "inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border",
+                        activeSwimmer.personaPillClass ||
+                          "bg-aqua/15 text-aqua border-aqua/30"
                       )}
-                    />
-                  ))}
+                    >
+                      <span>{activeSwimmer.personaEmoji}</span>
+                      <span>{activeSwimmer.personaTitle}</span>
+                    </span>
+                  )}
+
+                  {typeof activeSwimmer.rank === "number" && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-secondary/80 text-foreground border border-border">
+                      <Trophy className="w-2.5 h-2.5 text-amber-400" />
+                      <span>
+                        {activeSwimmer.isTied ? `=${activeSwimmer.rank}` : `#${activeSwimmer.rank}`}
+                      </span>
+                      <span className="text-aqua">&bull; {activeSwimmer.points || 0} pts</span>
+                    </span>
+                  )}
+
+                  {(activeSwimmer.streak || 0) > 0 && (
+                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                      <Flame className="w-2.5 h-2.5 fill-amber-400" />
+                      <span>{activeSwimmer.streak}</span>
+                    </span>
+                  )}
                 </div>
               </div>
 
-              {/* Confirm PIN Digits (Setup Mode Only) */}
-              {mode === "setup" && (
-                <div className="space-y-2 pt-1 animate-in fade-in">
-                  <label className="text-xs font-bold text-foreground block">
-                    Confirm 4-Digit PIN
-                  </label>
+              {/* Instruction Subtitle */}
+              <p className="text-xs text-center text-muted-foreground leading-relaxed">
+                {mode === "setup"
+                  ? "Choose a personal 4-digit PIN to lock your Swimmer Pass."
+                  : "Enter your 4-digit PIN — your pass unlocks automatically on the 4th digit."}
+              </p>
+
+              {/* Error Banner */}
+              {errorMessage && (
+                <div className="p-3 rounded-xl bg-coral/10 border border-coral/30 text-coral text-xs flex items-start gap-2 animate-in fade-in">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span className="font-medium leading-tight">{errorMessage}</span>
+                </div>
+              )}
+
+              {/* PIN Entry Form */}
+              <form onSubmit={handleSubmitPin} className="space-y-4">
+                {/* Primary PIN Digits */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <label className="font-bold text-foreground">
+                      {mode === "setup" ? "Choose 4-Digit PIN" : "4-Digit Security PIN"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPin(!showPin)}
+                      className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-1 font-semibold"
+                    >
+                      {showPin ? (
+                        <>
+                          <EyeOff className="w-3 h-3 text-aqua" />
+                          <span>Hide</span>
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="w-3 h-3 text-aqua" />
+                          <span>Show</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
 
                   <div className="flex justify-center gap-3">
                     {[0, 1, 2, 3].map((idx) => (
                       <input
-                        key={`confirm-${idx}`}
+                        key={`pin-${idx}`}
                         ref={(el) => {
-                          confirmInputRefs.current[idx] = el;
+                          pinInputRefs.current[idx] = el;
                         }}
                         type={showPin ? "text" : "password"}
                         inputMode="numeric"
                         pattern="[0-9]*"
                         maxLength={1}
+                        disabled={isSubmitting}
                         autoComplete="off"
-                        value={confirmDigits[idx]}
-                        onChange={(e) => handleDigitChange(idx, e.target.value, true)}
-                        onKeyDown={(e) => handleKeyDown(e, idx, true)}
+                        value={pinDigits[idx]}
+                        onChange={(e) => handleDigitChange(idx, e.target.value, false)}
+                        onKeyDown={(e) => handleKeyDown(e, idx, false)}
                         className={cn(
-                          "w-12 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-seafoam focus:bg-background",
-                          confirmDigits[idx] ? "border-seafoam bg-seafoam/5" : "border-border"
+                          "w-13 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-aqua focus:bg-background disabled:opacity-60",
+                          pinDigits[idx] ? "border-aqua bg-aqua/10" : "border-border"
                         )}
                       />
                     ))}
                   </div>
                 </div>
-              )}
 
-              {/* Action Buttons */}
-              <div className="pt-2 space-y-2">
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-aqua to-seafoam text-ocean-950 font-black text-sm flex items-center justify-center gap-2 hover:opacity-95 shadow-md active:scale-95 transition-all disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <span>Verifying PIN...</span>
-                  ) : mode === "setup" ? (
+                {/* Confirm PIN Digits (Setup Mode Only) */}
+                {mode === "setup" && (
+                  <div className="space-y-2 pt-1 animate-in fade-in">
+                    <label className="text-xs font-bold text-foreground block px-1">
+                      Confirm 4-Digit PIN
+                    </label>
+
+                    <div className="flex justify-center gap-3">
+                      {[0, 1, 2, 3].map((idx) => (
+                        <input
+                          key={`confirm-${idx}`}
+                          ref={(el) => {
+                            confirmInputRefs.current[idx] = el;
+                          }}
+                          type={showPin ? "text" : "password"}
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={1}
+                          disabled={isSubmitting}
+                          autoComplete="off"
+                          value={confirmDigits[idx]}
+                          onChange={(e) => handleDigitChange(idx, e.target.value, true)}
+                          onKeyDown={(e) => handleKeyDown(e, idx, true)}
+                          className={cn(
+                            "w-13 h-14 text-center text-2xl font-black rounded-2xl border bg-secondary/50 text-foreground transition-all focus:outline-none focus:ring-2 focus:ring-seafoam focus:bg-background",
+                            confirmDigits[idx] ? "border-seafoam bg-seafoam/10" : "border-border"
+                          )}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="pt-1 space-y-2">
+                  <button
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-aqua to-seafoam text-ocean-950 font-black text-sm flex items-center justify-center gap-2 hover:opacity-95 shadow-md active:scale-95 transition-all disabled:opacity-50"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-ocean-950 border-t-transparent rounded-full animate-spin" />
+                        <span>Unlocking Squad Pass...</span>
+                      </>
+                    ) : mode === "setup" ? (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Create PIN &amp; Unlock Pass</span>
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-4 h-4" />
+                        <span>Unlock Swimmer Pass</span>
+                      </>
+                    )}
+                  </button>
+
+                  {mode === "login" && (
+                    <p className="text-[11px] text-center text-muted-foreground pt-0.5">
+                      Forgot your PIN? Ask your coach to reset it from the squad roster.
+                    </p>
+                  )}
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Cinematic "Pass Unlocked" Profile Splash Popup -> Smooth Fade-Out into Profile */}
+      <AnimatePresence>
+        {unlockedSplash && (
+          <motion.div
+            key="pass-unlocked-splash"
+            initial={{ opacity: 0 }}
+            animate={{
+              opacity: unlockedSplash.fadingOut ? 0 : 1,
+            }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: unlockedSplash.fadingOut ? 0.32 : 0.22, ease: "easeInOut" }}
+            onClick={handleSkipSplashNow}
+            className="fixed inset-0 z-50 bg-ocean-950/90 backdrop-blur-xl flex items-center justify-center p-4 cursor-pointer"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.88, y: 18 }}
+              animate={{
+                opacity: unlockedSplash.fadingOut ? 0 : 1,
+                scale: unlockedSplash.fadingOut ? 1.06 : 1,
+                y: unlockedSplash.fadingOut ? -10 : 0,
+              }}
+              transition={{
+                type: "spring",
+                stiffness: 340,
+                damping: 26,
+              }}
+              className="w-full max-w-sm rounded-3xl border border-seafoam/45 bg-gradient-to-b from-card via-card to-ocean-950 p-7 text-center shadow-2xl relative overflow-hidden space-y-5"
+            >
+              {/* Ambient Aquatic Spotlight */}
+              <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-60 h-40 rounded-full bg-seafoam/20 blur-3xl pointer-events-none" />
+
+              {/* Verified Pass Header Pill */}
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-seafoam/15 border border-seafoam/40 text-seafoam text-[11px] font-black uppercase tracking-wider">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {unlockedSplash.isFirstSetup ? "PIN Created · Pass Unlocked" : "Squad Pass Unlocked"}
+                </span>
+              </div>
+
+              {/* Large Glowing Swimmer Profile Photo */}
+              <div className="relative mx-auto w-fit">
+                <motion.div
+                  initial={{ scale: 0.8, opacity: 0 }}
+                  animate={{ scale: 1.15, opacity: [0.5, 0.2, 0.5] }}
+                  transition={{ duration: 1.2, repeat: Infinity }}
+                  className="absolute -inset-2 rounded-3xl bg-gradient-to-tr from-aqua to-seafoam blur-md"
+                />
+                <SwimmerAvatar
+                  name={unlockedSplash.swimmer.full_name}
+                  nickname={unlockedSplash.swimmer.nickname}
+                  avatarUrl={unlockedSplash.swimmer.avatar_url}
+                  avatarColor={unlockedSplash.swimmer.avatar_color}
+                  size="2xl"
+                  className="relative ring-2 ring-seafoam shadow-2xl"
+                />
+                <span className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-seafoam text-ocean-950 border-2 border-card flex items-center justify-center shadow-lg">
+                  <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
+                </span>
+              </div>
+
+              {/* Personalized Greeting & Swimmer Name */}
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-aqua uppercase tracking-wider">
+                  {getTimeOfDayGreeting()},
+                </p>
+                <h2 className="text-2xl font-black text-foreground tracking-tight">
+                  {unlockedSplash.swimmer.nickname
+                    ? `${unlockedSplash.swimmer.full_name} ("${unlockedSplash.swimmer.nickname}")`
+                    : unlockedSplash.swimmer.full_name}
+                </h2>
+              </div>
+
+              {/* Squad Persona & Leaderboard Stats Strip */}
+              <div className="p-3.5 rounded-2xl bg-secondary/45 border border-border/80 space-y-2">
+                {unlockedSplash.swimmer.personaTitle && (
+                  <div className="flex items-center justify-center gap-1.5 text-sm font-black text-foreground">
+                    <span>{unlockedSplash.swimmer.personaEmoji}</span>
+                    <span>{unlockedSplash.swimmer.personaTitle}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-center gap-3 text-xs font-mono text-muted-foreground">
+                  {typeof unlockedSplash.swimmer.rank === "number" && (
+                    <span className="font-bold text-aqua">
+                      Rank{" "}
+                      {unlockedSplash.swimmer.isTied
+                        ? `=${unlockedSplash.swimmer.rank}`
+                        : `#${unlockedSplash.swimmer.rank}`}
+                    </span>
+                  )}
+                  <span>&bull;</span>
+                  <span className="font-bold text-foreground">
+                    {unlockedSplash.swimmer.points || 0} Aqua Pts
+                  </span>
+                  {(unlockedSplash.swimmer.streak || 0) > 0 && (
                     <>
-                      <Sparkles className="w-4 h-4" />
-                      <span>Create PIN & Unlock Pass</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4" />
-                      <span>Unlock Swimmer Pass</span>
+                      <span>&bull;</span>
+                      <span className="inline-flex items-center gap-0.5 font-bold text-amber-400">
+                        <Flame className="w-3.5 h-3.5 fill-amber-400" />
+                        <span>{unlockedSplash.swimmer.streak}</span>
+                      </span>
                     </>
                   )}
-                </button>
-
-                {mode === "login" && (
-                  <p className="text-[11px] text-center text-muted-foreground pt-1">
-                    Forgot your PIN? Ask your coach to reset it from the squad roster.
-                  </p>
-                )}
+                </div>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              {/* Animated Transition Progress Bar */}
+              <div className="space-y-1.5 pt-1">
+                <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
+                  <motion.div
+                    initial={{ width: "5%" }}
+                    animate={{ width: "100%" }}
+                    transition={{ duration: 0.9, ease: "easeOut" }}
+                    className="h-full rounded-full bg-gradient-to-r from-aqua to-seafoam"
+                  />
+                </div>
+                <p className="text-[10px] font-semibold text-muted-foreground">
+                  Loading your personal squad pass...
+                </p>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Footer */}
       <footer className="text-center text-xs text-muted-foreground pb-6 border-t border-border/50 pt-4">
@@ -643,4 +963,3 @@ export function SwimmerPortalLoginClient({
     </div>
   );
 }
-

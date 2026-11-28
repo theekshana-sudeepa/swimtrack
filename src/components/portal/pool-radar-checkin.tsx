@@ -28,6 +28,7 @@ import {
   issueCheckinChallengeAction,
 } from "@/actions/portal-actions";
 import type { CheckinImpactSummary } from "@/lib/squad-ranks";
+import { SwimmerAvatar } from "@/components/swimmers/swimmer-avatar";
 import { toast } from "sonner";
 import confetti from "canvas-confetti";
 import { cn, formatTime } from "@/lib/utils";
@@ -36,6 +37,13 @@ interface PoolRadarCheckinProps {
   session: SwimSession;
   savedVenues?: PoolVenue[];
   token: string;
+  swimmer?: {
+    id: string;
+    full_name: string;
+    nickname?: string | null;
+    avatar_url?: string | null;
+    avatar_color?: string | null;
+  };
   existingAttendance?: AttendanceRecord | null;
   onCheckedIn?: (record: AttendanceRecord, impact?: CheckinImpactSummary | null) => void;
 }
@@ -51,6 +59,7 @@ export function PoolRadarCheckin({
   session,
   savedVenues = [],
   token,
+  swimmer,
   existingAttendance,
   onCheckedIn,
 }: PoolRadarCheckinProps) {
@@ -533,9 +542,30 @@ export function PoolRadarCheckin({
             </div>
           )}
 
-          {/* 4-Digit PIN Confirmation (Anti-Buddy-Checkin) */}
+          {/* 4-Digit PIN Confirmation (Anti-Buddy-Checkin) with Swimmer Profile Photo */}
           {showPinPrompt && !isAlreadyCheckedIn && (
-            <div className="p-3.5 rounded-2xl border border-aqua/40 bg-ocean-900/50 space-y-2">
+            <div className="p-4 rounded-2xl border border-aqua/40 bg-ocean-900/50 space-y-3">
+              {swimmer && (
+                <div className="flex items-center gap-3 pb-2 border-b border-border/60">
+                  <SwimmerAvatar
+                    name={swimmer.full_name}
+                    nickname={swimmer.nickname}
+                    avatarUrl={swimmer.avatar_url}
+                    avatarColor={swimmer.avatar_color}
+                    size="md"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-foreground truncate">
+                      {swimmer.nickname
+                        ? `${swimmer.full_name} ("${swimmer.nickname}")`
+                        : swimmer.full_name}
+                    </div>
+                    <div className="text-[10px] text-aqua font-semibold">
+                      Verify your identity to check in on deck
+                    </div>
+                  </div>
+                </div>
+              )}
               <label className="block text-xs font-bold text-foreground">
                 Confirm your 4-digit PIN to complete check-in
               </label>

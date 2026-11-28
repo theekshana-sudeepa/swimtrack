@@ -518,7 +518,12 @@ export function SwimmerPortalClient({
         )}
 
         {/* Personal Persona & Credentials Hero */}
-        <div className="p-6 sm:p-8 rounded-3xl border border-border bg-gradient-to-br from-card via-card to-ocean-950/40 shadow-xl relative overflow-hidden space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: "easeOut" }}
+          className="p-6 sm:p-8 rounded-3xl border border-border bg-gradient-to-br from-card via-card to-ocean-950/40 shadow-xl relative overflow-hidden space-y-6"
+        >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <SwimmerAvatar
@@ -681,7 +686,7 @@ export function SwimmerPortalClient({
               )}
             </div>
           )}
-        </div>
+        </motion.div>
 
         {/* Next Session & Practice Info */}
         <div className="p-6 rounded-3xl border border-aqua/30 bg-card shadow-lg space-y-4">
@@ -826,6 +831,13 @@ export function SwimmerPortalClient({
             session={nextSession}
             savedVenues={savedVenues}
             token={token}
+            swimmer={{
+              id: swimmer.id,
+              full_name: swimmer.full_name,
+              nickname: swimmer.nickname,
+              avatar_url: myAvatarUrl,
+              avatar_color: myAvatarColor,
+            }}
             existingAttendance={currentAttendance}
             onCheckedIn={(record, impact) => {
               setCurrentAttendance(record);

@@ -566,14 +566,27 @@ export async function selfCheckInWithGeofenceAction(
 export async function getPortalSquadListAction() {
   await DataStore.syncFromSupabase();
   const swimmers = DataStore.getSwimmers({ status: "active" });
-  return swimmers.map((s) => ({
-    id: s.id,
-    full_name: s.full_name,
-    nickname: s.nickname || null,
-    avatar_color: s.avatar_color || "ocean",
-    avatar_url: s.avatar_url || null,
-    hasPin: DataStore.hasSwimmerPin(s.id),
-  }));
+  const rankedList = rankSquadLeaderboard(swimmers);
+  const rankById = new Map(rankedList.map((r) => [r.swimmer.id, r]));
+
+  return swimmers.map((s) => {
+    const r = rankById.get(s.id);
+    return {
+      id: s.id,
+      full_name: s.full_name,
+      nickname: s.nickname || null,
+      avatar_color: s.avatar_color || "ocean",
+      avatar_url: s.avatar_url || null,
+      hasPin: DataStore.hasSwimmerPin(s.id),
+      rank: r?.rank ?? null,
+      isTied: r?.isTied ?? false,
+      points: r?.points.points ?? 0,
+      streak: s.attendance_stats?.currentStreak ?? 0,
+      personaTitle: r?.squadRank.title ?? "Eager Cadet",
+      personaEmoji: r?.squadRank.emoji ?? "🏊",
+      personaPillClass: r?.squadRank.colorScheme.pillBg ?? "",
+    };
+  });
 }
 
 /**
@@ -591,6 +604,9 @@ export async function getRememberedSwimmerAction() {
       return { loggedIn: false };
     }
 
+    const rankedList = rankSquadLeaderboard(DataStore.getSwimmers({ status: "active" }));
+    const r = rankedList.find((entry) => entry.swimmer.id === swimmer.id);
+
     return {
       loggedIn: true,
       swimmer: {
@@ -600,6 +616,13 @@ export async function getRememberedSwimmerAction() {
         avatar_color: swimmer.avatar_color || "ocean",
         avatar_url: swimmer.avatar_url || null,
         token,
+        rank: r?.rank ?? null,
+        isTied: r?.isTied ?? false,
+        points: r?.points.points ?? 0,
+        streak: swimmer.attendance_stats?.currentStreak ?? 0,
+        personaTitle: r?.squadRank.title ?? "Eager Cadet",
+        personaEmoji: r?.squadRank.emoji ?? "🏊",
+        personaPillClass: r?.squadRank.colorScheme.pillBg ?? "",
       },
     };
   } catch {
